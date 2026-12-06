@@ -19,7 +19,7 @@ public sealed class Settings : IPluginConfiguration {
     public int Key = (int)VirtualKey.MENU;      // hold this to grab / slap (Alt to start)
     public int GroupKey = (int)VirtualKey.CONTROL; // hold this instead to grab / slap both cheeks or both breasts at once
     public int HandLockKey = (int)VirtualKey.L;                     // press: your hands stay where they hold (again: let go). 0 = not set
-    public bool DebugLog;                       // logging on (/slappy debug, or the dev window) - off by default: nothing logged but errors
+    public bool DebugLog;                       // logging on (/slappylala debug, or the dev window) - off by default: nothing logged but errors
     public bool PerfLog;                        // (dev) the time each step takes, logged every few seconds
     public bool LegacyWasOn;                    // (legacy movement switched to standard while following - to put back)
     public bool LeadStrangersTest;             // (test, dev only) another player who isn't synced: led / leashed on your screen too, held and placed like a real pair
@@ -107,7 +107,7 @@ public sealed class Settings : IPluginConfiguration {
     // than that they stay put, further they're pulled along
     public float[] LeashSpotAngle = { 28f, 76f, 109f, 38f, 75f, 110f };
     public float[] LeashSpotDistance = { 1.15f, 1.36f, 1.72f, 1.44f, 1.65f, 1.74f };
-    // ...walking them in front of you instead (/slappy cpose): angle round from straight ahead toward that hand's side
+    // ...walking them in front of you instead (/slappylala cpose): angle round from straight ahead toward that hand's side
     public float[] LeashFrontAngle = { 20f, 46f, 70f, 20f, 46f, 70f };
     public float[] LeashFrontDistance = { 1.45f, 1.20f, 1.58f, 1.45f, 1.20f, 1.58f };
     public bool LeashScaleByBody = true;        // on a leash: the leash (and how far they walk) sized to the leashed one
@@ -189,7 +189,7 @@ public sealed class Settings : IPluginConfiguration {
     public float PhoneEyesMost = 28f, PhoneEyesAimUp = -13f, PhoneEyesAimSide = 11f, PhoneHoldUp, PhoneHoldForward;
     public float PhoneChestShare = 0.12f, PhoneNeckShare = 0.5f, PhoneLookMost = 93f, PhoneEyesUp = -0.05f, PhoneEyesForward = -0.05f;
     public System.Numerics.Vector3? LeashHandleColor;   // ...its handle's colour (sRGB) - null: the skin's own leather
-    public bool LeashPicker = true;             // (no longer used: /slappy leash always shows the picker)
+    public bool LeashPicker = true;             // (no longer used: /slappylala leash always shows the picker)
     public System.Collections.Generic.Dictionary<string, Plugin.LeashSkinLook>? LeashSkinLooks;   // (dev) skins as tuned - else as they come
     public bool LeashHandleV2;                  // (once: the hand loop's stretching put back to none - the new loop's made the right size)
     public bool LeashGlowCleared;               // (once: tuned skins' glow put to 0)
@@ -210,7 +210,7 @@ public sealed class Settings : IPluginConfiguration {
     public string SyncServer = string.Empty;    // empty: the default server
     public string DevKey = string.Empty;
     public bool AutoPair = true;
-    public System.Collections.Generic.List<AutoPairPref> AutoPairPrefs = new();   // (per auto pair: paused, no hand holding / leash requests)                       // auto-pair with people another sync plugin syncs you with (AutoPair.cs)        // (the dev's tools: unlocked by the dev key - /slappy devkey)
+    public System.Collections.Generic.List<AutoPairPref> AutoPairPrefs = new();   // (per auto pair: paused, no hand holding / leash requests)                       // auto-pair with people another sync plugin syncs you with (AutoPair.cs)        // (the dev's tools: unlocked by the dev key - /slappylala devkey)
     // the sync code is per character: these two are the character logged in now's (SyncOwner's) - the others' are kept
     // in CharacterSyncs, and swapped in when you log in with them (Sync.cs)
     public string SyncKey = string.Empty;       // our secret (the sync code is made from it); never shown
@@ -257,15 +257,15 @@ public sealed partial class Plugin : IDalamudPlugin {
     [PluginService] public static INamePlateGui NamePlates { get; private set; } = null!;
     [PluginService] public static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
 
-    // every name it answers to (all open the settings)
-    private static readonly string[] CommandNames = { "/slappy", "/grabby", "/slappygrabby", "/slappyandgrabby", "/slappy&grabby" };
+    // fork-specific names avoid command collisions with the original plugin
+    private static readonly string[] CommandNames = { "/slappylala", "/grabbyslappylala" };
     // the game's render call, after animation has posed the characters (the same place Customize+ edits bones)
     private const string RenderSignature = "E8 ?? ?? ?? ?? 48 81 C3 ?? ?? ?? ?? BF ?? ?? ?? ?? 33 ED";
     private delegate nint RenderDelegate(nint a1, nint a2, nint a3, int a4);
 
     private readonly Settings config;
-    private readonly WindowSystem windows = new("GrabbySlappy");
-    private readonly WindowSystem devWindows = new("GrabbySlappyDev");   // (the dev window: stays with the game's UI hidden)
+    private readonly WindowSystem windows = new("GrabbySlappyLalafell");
+    private readonly WindowSystem devWindows = new("GrabbySlappyLalafellDev");   // (the dev window: stays with the game's UI hidden)
     private readonly SettingsWindow settingsWindow;
     internal readonly Window tuningWindow;
     private Hook<RenderDelegate>? renderHook;
@@ -566,13 +566,13 @@ public sealed partial class Plugin : IDalamudPlugin {
                     config.DebugLog = !config.DebugLog;
                     LoggingOn = config.DebugLog;
                     Save();
-                    Chat.Print($"[Slappy & Grabby] debug logging {(config.DebugLog ? "on - /slappy debug again to turn it off" : "off")}");
+                    Chat.Print($"[Slappy & Grabby] debug logging {(config.DebugLog ? "on - /slappylala debug again to turn it off" : "off")}");
                 }
                 else if(arg.Equals("dev", StringComparison.OrdinalIgnoreCase)) { if(IsDev()) devWindow.Toggle(); }
                 else if(arg.StartsWith("devkey ", StringComparison.OrdinalIgnoreCase)) {
                     config.DevKey = arg[7..].Trim();
                     Save();
-                    if(IsDev()) Chat.Print("[Slappy & Grabby] dev tools on (/slappy dev).");
+                    if(IsDev()) Chat.Print("[Slappy & Grabby] dev tools on (/slappylala dev).");
                 }
                 else if(arg.Equals("leash", StringComparison.OrdinalIgnoreCase)) LeashCommand(null);
                 else if(arg.StartsWith("leash ", StringComparison.OrdinalIgnoreCase)) LeashCommand(arg[6..].Trim());
@@ -584,7 +584,7 @@ public sealed partial class Plugin : IDalamudPlugin {
                 }
                 else settingsWindow.Toggle();
             }) {
-                HelpMessage = "Open Slappy & Grabby settings.",
+                HelpMessage = "Open Slappy & Grabby — Lalafell Fork settings.",
                 ShowInHelp = name == CommandNames[0],
             });
         try {

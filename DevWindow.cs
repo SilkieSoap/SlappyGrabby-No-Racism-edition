@@ -18,7 +18,7 @@ public sealed partial class Plugin {
     /// <summary>(Test) unsynced players count as pairs - only ever for the dev, whatever the setting says.</summary>
     internal bool StrangersTest => config.LeadStrangersTest && IsDev();
 
-    /// <summary>The dev: whoever put the dev key in (/slappy devkey ...) - only its hash is here, nothing about who.</summary>
+    /// <summary>The dev: whoever put the dev key in (/slappylala devkey ...) - only its hash is here, nothing about who.</summary>
     internal bool IsDev() {
         var key = config.DevKey ?? string.Empty;
         if(isDev is { } known && isDevFor == key) return known;
@@ -40,7 +40,7 @@ public sealed partial class Plugin {
         private readonly Plugin plugin;
         private string yankFind = "landing";
 
-        public DevWindow(Plugin plugin) : base("Slappy & Grabby - Dev###GrabbySlappyDev") {
+        public DevWindow(Plugin plugin) : base("Slappy & Grabby — Lalafell Fork - Dev###GrabbySlappyLalafellDev") {
             this.plugin = plugin;
             Size = new Vector2(460, 560);
             SizeCondition = ImGuiCond.FirstUseEver;
@@ -484,7 +484,7 @@ public sealed partial class Plugin {
             ImGui.TextDisabled($"Leash length now: {1.314f * config.LeashSize:0.00} m");
             ImGui.Spacing();
             changed |= ImGui.Checkbox("Leashes window", ref config.LeashWindow);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Opens when you clip a leash on someone: who's on which leash (drag to move them about).\n/slappy leashes opens it too.");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Opens when you clip a leash on someone: who's on which leash (drag to move them about).\n/slappylala leashes opens it too.");
             changed |= ImGui.Checkbox("Yanks", ref config.LeashYank);
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("Click someone on your leash: a yank - their body jerked toward your hand\n(and, while you're walking, a step toward you).");
             if(config.LeashYank) {
@@ -662,19 +662,19 @@ public sealed partial class Plugin {
             ImGui.EndDisabled();
             ImGui.Spacing();
             if(ImGui.Checkbox("Logging", ref config.DebugLog)) { LoggingOn = config.DebugLog; changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Everything to the log (off: only errors). Anyone can turn it on with /slappy debug.");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Everything to the log (off: only errors). Anyone can turn it on with /slappylala debug.");
             // (always clickable: greyed out with logging off, a ticked box couldn't be unticked)
             changed |= ImGui.Checkbox("Perf timings", ref config.PerfLog);
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("The time each step takes per frame, logged every few seconds (only while Logging is on).");
             ImGui.Spacing();
             if(ImGui.Button("Tuning...")) plugin.tuningWindow.Toggle();
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Every number of every part, to try values live (/slappy tuning).");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Every number of every part, to try values live (/slappylala tuning).");
             ImGui.SameLine();
             if(ImGui.Button("Floor watch")) plugin.StartFloorProbe();
             ImGui.SameLine();
             if(ImGui.Button(plugin.frozen != 0 ? "Unfreeze target" : "Freeze target (test)")) plugin.ToggleFreezeTest();
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("/slappy freeze: blocks the game moving your target (another player) on your screen - chat says if it works.");
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("/slappy floor: logs what changes under you (road / water) - on / off.");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("/slappylala freeze: blocks the game moving your target (another player) on your screen - chat says if it works.");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("/slappylala floor: logs what changes under you (road / water) - on / off.");
             return changed;
         }
 
@@ -690,7 +690,7 @@ public sealed partial class Plugin {
             changed |= ImGui.RadioButton("Pulled behind", ref config.LeashMode, 0);
             ImGui.SameLine();
             changed |= ImGui.RadioButton("Walked in front", ref config.LeashMode, 1);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("/slappy cpose switches between these. Each mode has its own spots - the ones below are the mode picked here.");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("/slappylala cpose switches between these. Each mode has its own spots - the ones below are the mode picked here.");
             var front = config.LeashMode == 1;
             var angles = front ? config.LeashFrontAngle : config.LeashSpotAngle;
             var distances = front ? config.LeashFrontDistance : config.LeashSpotDistance;

@@ -382,7 +382,7 @@ public sealed partial class Plugin {
         if(leashSkinsFailed.Contains(skin)) return false;
         try {
             var paths = PathsFor(skin);   // (the material made by the plugin: LeashSkins.cs)
-            var (made, collection) = PenumbraFunc<string, string, (int, Guid)>("Penumbra.CreateTemporaryCollection.V6", "GrabbySlappy", $"Slappy Leash ({skin})");
+            var (made, collection) = PenumbraFunc<string, string, (int, Guid)>("Penumbra.CreateTemporaryCollection.V6", "GrabbySlappyLalafell", $"Slappy Leash ({skin})");
             if(made != 0 || collection == Guid.Empty) { leashSkinsFailed.Add(skin); return false; }
             var added = PenumbraFunc<string, Guid, Dictionary<string, string>, string, int, int>("Penumbra.AddTemporaryMod.V5", LeashModTag, collection, paths, string.Empty, 99);
             if(added != 0) { leashSkinsFailed.Add(skin); return false; }
@@ -475,7 +475,7 @@ public sealed partial class Plugin {
                 paths[gamePath] = file;
             }
             leashPaths = paths;
-            var (made, collection) = PenumbraFunc<string, string, (int, Guid)>("Penumbra.CreateTemporaryCollection.V6", "GrabbySlappy", "Slappy Leash");
+            var (made, collection) = PenumbraFunc<string, string, (int, Guid)>("Penumbra.CreateTemporaryCollection.V6", "GrabbySlappyLalafell", "Slappy Leash");
             if(made != 0 || collection == Guid.Empty) {
                 Log.Warning($"[leash] Penumbra didn't make a collection ({made}) - the leash goes on every Wind-Up Leviathan instead");
                 return leashFilesReady = LeashFilesForAll();

@@ -10,7 +10,7 @@ using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace GrabbySlappy;
 
-// The selfie phone (/slappy phone): a phone in your left hand, held up. Selfie: the camera is the phone - it looks back
+// The selfie phone (/slappylala phone): a phone in your left hand, held up. Selfie: the camera is the phone - it looks back
 // at you from your hand (turn the camera as usual: the arm follows it round). Back camera: the phone held out in front
 // of your face, the camera looking out the way you look. "Look at me": the camera's yours again - you see yourself
 // holding it. The phone is drawn by a leash stand-in (LeashActor.cs) with the phone's model on its first bone; pairs
@@ -68,7 +68,7 @@ public sealed partial class Plugin {
 
     internal string PhoneLook => LookKey(PhoneType, "silver", config.PhoneCaseColor);
 
-    /// <summary>/slappy phone: the phone out (selfie) - or put away.</summary>
+    /// <summary>/slappylala phone: the phone out (selfie) - or put away.</summary>
     internal void PhoneCommand() {
         if(phoneUp) { PutPhoneAway(); return; }
         if(Objects.LocalPlayer == null) return;

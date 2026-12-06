@@ -12,7 +12,7 @@ using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace GrabbySlappy;
 
-// The leash (/slappy leash while holding hands): the hand you hold with holds a leash instead - the hand closes in a
+// The leash (/slappylala leash while holding hands): the hand you hold with holds a leash instead - the hand closes in a
 // fist round the leash's handle, and the one you held walks behind you on it. The leash itself is the Slappy Leash
 // minion mod (the Wind-Up Leviathan, rigged: j_leash_00 the clip .. j_leash_14 along the chain, j_leash_15 the handle):
 // whoever of the two has it out, its bones are posed every frame - the clip at the leashed one's throat, the handle in
@@ -582,7 +582,7 @@ public sealed partial class Plugin {
         public bool Relocating;   // (moved to another spot: walking over to it, even with you standing)
         public float Length = 1;  // (this one's leash: how far out their spot is - Ctrl + the mouse wheel over them)
         public string Skin = LeashSkinClassic;   // (its look)
-        public bool CuffFront;    // (handcuffs: their hands cuffed in front - else behind their back; goes with the walk mode, /slappy cpose)
+        public bool CuffFront;    // (handcuffs: their hands cuffed in front - else behind their back; goes with the walk mode, /slappylala cpose)
         public Vector3? MinionRest;   // (a minion: where on it - a point of its model, rest pose)
         public bool Crotch;           // (a chain / thin / leather / retractable clipped to their crotch - the chastity cage - not the throat)
         public float NippleOut;       // (nipple chain: its clamps this much further out of the skin - Ctrl + the wheel over the breasts)
@@ -705,7 +705,7 @@ public sealed partial class Plugin {
 
     private bool LeashFront => config.LeashMode == 1;
 
-    /// <summary>/slappy cpose: the pose of what you're doing changed - on a leash: them pulled along behind you, or walked
+    /// <summary>/slappylala cpose: the pose of what you're doing changed - on a leash: them pulled along behind you, or walked
     /// in front of you.</summary>
     private void ChangePose() {
         // (handcuffs go with it: pulled along behind you - cuffed in front of them; walked in front of you - behind their back)
@@ -718,7 +718,7 @@ public sealed partial class Plugin {
             Log.Warning($"[leash] mode {(LeashFront ? "in front" : "behind")}");
             return;
         }
-        Chat.Print("[Slappy & Grabby] nothing to change the pose of right now (/slappy cpose works with a leash out).");
+        Chat.Print("[Slappy & Grabby] nothing to change the pose of right now (/slappylala cpose works with a leash out).");
     }
 
     /// <summary>Which way from you that spot is (flat, unit) - you at this facing.</summary>
@@ -807,13 +807,13 @@ public sealed partial class Plugin {
         }
     }
 
-    /// <summary>/slappy leash: a leash out, carried in both hands, to clip on (the hold hands key, or Ctrl / Alt + click on
+    /// <summary>/slappylala leash: a leash out, carried in both hands, to clip on (the hold hands key, or Ctrl / Alt + click on
     /// a throat) - holding hands with someone: straight onto them. Carrying one: put away. Leashes on people already: another
     /// one out (up to 6).</summary>
     private unsafe void ToggleLeash() => ToggleLeash(null);
 
-    /// <summary>/slappy leash: carrying one - put away; else the skins to pick from (picked: <see cref="TakeLeashOut"/>).
-    /// "/slappy leash gold": that one, no picking.</summary>
+    /// <summary>/slappylala leash: carrying one - put away; else the skins to pick from (picked: <see cref="TakeLeashOut"/>).
+    /// "/slappylala leash gold": that one, no picking.</summary>
     private void LeashCommand(string? skin) {
         if(leashCarry) { ToggleLeash(null); return; }
         if(skin != null) {
@@ -891,7 +891,7 @@ public sealed partial class Plugin {
         RenumberLeashes();
         leashCarry = false;
         if(RemoteFor(who) != null && !LeashAcceptedBy(who)) SayLeashWaiting(who);   // (a pair: asked first - LeashConsent.cs)
-        else Chat.Print($"[Slappy & Grabby] {NameOf(who)} is on your leash ({leashLines.Count} on) - /slappy leash for another one.");
+        else Chat.Print($"[Slappy & Grabby] {NameOf(who)} is on your leash ({leashLines.Count} on) - /slappylala leash for another one.");
         SayIfNoLeashMinion(self.Address, who);
         Log.Warning($"[leash] clipped on - {NameOf(who)} ({(side == 0 ? "left" : "right")} hand)");
     }

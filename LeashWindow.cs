@@ -27,12 +27,12 @@ public sealed partial class Plugin {
         ("White", new Vector3(0.92f, 0.92f, 0.90f)),
     };
 
-    // The leash picker: /slappy leash - which leash to take out (its look); picked: out it comes.
+    // The leash picker: /slappylala leash - which leash to take out (its look); picked: out it comes.
     private sealed class LeashPickWindow : Window {
         private readonly Plugin plugin;
         private Vector3? customDraft;   // (the any-colour picker being dragged about: its colour, not taken yet)
 
-        public LeashPickWindow(Plugin plugin) : base("Which leash?###GrabbySlappyLeashPick",
+        public LeashPickWindow(Plugin plugin) : base("Which leash?###GrabbySlappyLalafellLeashPick",
             ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse) {
             this.plugin = plugin;
         }
@@ -181,7 +181,7 @@ public sealed partial class Plugin {
         private LeashLine? dragging;
         private readonly Dictionary<(int Side, int Slot), (Vector2 Min, Vector2 Max)> spots = new();
 
-        public LeashWindow(Plugin plugin) : base("Leashes###GrabbySlappyLeashes", ImGuiWindowFlags.AlwaysAutoResize) {
+        public LeashWindow(Plugin plugin) : base("Leashes###GrabbySlappyLalafellLeashes", ImGuiWindowFlags.AlwaysAutoResize) {
             this.plugin = plugin;
         }
 
@@ -193,7 +193,7 @@ public sealed partial class Plugin {
         public override void Draw() {
             var config = plugin.config;
             var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
-            // the mode: pulled along behind you, or walked in front (/slappy cpose)
+            // the mode: pulled along behind you, or walked in front (/slappylala cpose)
             if(ImGui.RadioButton("Pulled behind", config.LeashMode == 0) && config.LeashMode != 0) { config.LeashMode = 0; plugin.Save(); }
             ImGui.SameLine();
             if(ImGui.RadioButton("Walked in front", config.LeashMode == 1) && config.LeashMode != 1) { config.LeashMode = 1; plugin.Save(); }
@@ -283,7 +283,7 @@ public sealed partial class Plugin {
                 ImGui.EndTable();
             }
             if(takeOff != null) plugin.TakeLeashOff(takeOff);
-            // another leash out (as /slappy leash): greyed when all six hands' places are taken - or one's already out
+            // another leash out (as /slappylala leash): greyed when all six hands' places are taken - or one's already out
             {
                 ImGui.Spacing();
                 var full = plugin.leashLines.Count >= LeashesPerHand * 2;

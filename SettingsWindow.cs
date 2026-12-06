@@ -10,7 +10,7 @@ public sealed partial class Plugin {
     private sealed class SettingsWindow : Window {
         private readonly Plugin plugin;
 
-        public SettingsWindow(Plugin plugin) : base($"Slappy & Grabby (Early Beta Build {BuildVersion})###GrabbySlappy") {
+        public SettingsWindow(Plugin plugin) : base($"Slappy & Grabby — Lalafell Fork (Early Beta Build {BuildVersion})###GrabbySlappyLalafell") {
             this.plugin = plugin;
             // (as big as what's in it - no empty space under it)
             Flags = ImGuiWindowFlags.AlwaysAutoResize;
@@ -111,13 +111,13 @@ public sealed partial class Plugin {
             ImGui.Spacing();
             ImGui.Separator();
             ImGui.Spacing();
-            // (the leash - same as /slappy leash: a leash in your hands, to clip on someone)
+            // (the leash - same as /slappylala leash: a leash in your hands, to clip on someone)
             if(ImGui.Button("Leash", new Vector2(80 * Scale, 0))) plugin.LeashCommand(null);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappy leash: pick a leash and take it in your hands, then Ctrl + click someone to clip it on.");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappylala leash: pick a leash and take it in your hands, then Ctrl + click someone to clip it on.");
             ImGui.SameLine();
-            // (the selfie phone - same as /slappy phone)
+            // (the selfie phone - same as /slappylala phone)
             if(ImGui.Button("Phone", new Vector2(80 * Scale, 0))) plugin.PhoneCommand();
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappy phone: a phone in your hand - selfies, the back camera, or watch yourself hold it. Very unfinished!");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappylala phone: a phone in your hand - selfies, the back camera, or watch yourself hold it. Very unfinished!");
             ImGui.SameLine();
             if(ImGui.Button("Let go of all", new Vector2(100 * Scale, 0))) plugin.LetGoOfEverything("settings button");
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as the let go of all key: every hand lets go, leashes come off, nobody walks with you.");

@@ -74,7 +74,7 @@ public sealed partial class Plugin {
         public TouchPreset? Preset;         // resting on the skin: the hand shape for that area (from the example poses)
         public int PresetSide, PresetVertex = -2;
         public bool MeetLead;               // holding hands: this hand leads (the example's smaller character), else it follows (the taller one)
-        public bool Leash;                  // the hand holds a leash on them (/slappy leash: Leash.cs) - a fist, no reaching
+        public bool Leash;                  // the hand holds a leash on them (/slappylala leash: Leash.cs) - a fist, no reaching
         public bool Partner;                // an arm moved because someone holds its hand (not its owner's own grab)
         public Matrix4x4 WantedHand;        // the hand as posed last frame (before Customize+'s turns were cancelled), model space
         public bool HasWantedHand;

@@ -7,7 +7,7 @@ using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace GrabbySlappy;
 
-// Finding where the game keeps what you're standing on (road / shallow water: the footstep sound). "/slappy floor"
+// Finding where the game keeps what you're standing on (road / shallow water: the footstep sound). "/slappylala floor"
 // turns a watch on (and off): small numbers in the movement / emote part of the character that change and then stay
 // are logged - yours, and a pair's real one and their copy. Walk in and out of shallow water a few times.
 public sealed partial class Plugin {

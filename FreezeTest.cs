@@ -7,7 +7,7 @@ using CharacterStruct = FFXIVClientStructs.FFXIV.Client.Game.Character.Character
 
 namespace GrabbySlappy;
 
-// Test (dev): can another player's movement be stopped on your screen? "/slappy freeze" on your target: the game's own
+// Test (dev): can another player's movement be stopped on your screen? "/slappylala freeze" on your target: the game's own
 // "set position" / "set rotation" for them are blocked. Every 2 s chat says how many were blocked and how far they
 // moved anyway - blocked and not moving: the game moves them that way (and we could place them ourselves); moving with
 // nothing blocked: it writes their position some other way.
@@ -59,7 +59,7 @@ public sealed partial class Plugin {
         character->Timeline.BaseOverride = frozenStanding;
         character->Timeline.TimelineSequencer.PlayTimeline(frozenStanding);
         frozenAnimHeld = true;
-        Chat.Print($"[Slappy & Grabby] freeze test: {frozenName} frozen - tell them to walk around (/slappy freeze again to stop)");
+        Chat.Print($"[Slappy & Grabby] freeze test: {frozenName} frozen - tell them to walk around (/slappylala freeze again to stop)");
     }
 
     private unsafe void StopFreezeTest(string why) {
