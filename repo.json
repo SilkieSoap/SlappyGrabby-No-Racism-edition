@@ -1,0 +1,26 @@
+[
+  {
+    "Author": "CandyApple",
+    "Name": "Slappy & Grabby — Lalafell Fork",
+    "InternalName": "GrabbySlappyLalafell",
+    "AssemblyVersion": "0.1.556",
+    "Description": "18+ only.\n\nHold your grab key (Alt) and click a character's body: a quick click slaps, holding grabs and pulls - your character reaches out with a hand, and it all jiggles back when you let go.\n\n- Group grab (Ctrl): both cheeks or both breasts at once.\n- Hand lock (L): your hands keep holding after you let go of the mouse.\n- Up / down mirror (.): group grabs move one side up, the other down.\n- Hold someone's hand and walk off: they walk with you, NPCs included.\n- Leashes (/slappylala leash): leashes, chains, retractables, handcuffs and more - on NPCs, your own minion, or pairs who accept.\n\nSync: pair with friends using sync codes and you see each other's grabs and leashes. Holding hands, you really walk together - whoever moves last leads. Pairs are always asked first before hand holding or being leashed.\n\nSettings: /slappylala",
+    "ApplicableVersion": "any",
+    "DalamudApiLevel": 15,
+    "LoadPriority": 0,
+    "Punchline": "Grab, slap, hold hands and leash characters - with your own hands, synced with your pairs (18+)",
+    "Tags": [
+      "physics",
+      "jiggle",
+      "fun",
+      "hands",
+      "sync",
+      "leash",
+      "nsfw"
+    ],
+    "IsTestingExclusive": false,
+    "DownloadLinkInstall": "https://github.com/SilkieSoap/SlappyGrabby-No-Racism-edition/releases/latest/download/latest.zip",
+    "DownloadLinkTesting": "https://github.com/SilkieSoap/SlappyGrabby-No-Racism-edition/releases/latest/download/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/SilkieSoap/SlappyGrabby-No-Racism-edition/releases/latest/download/latest.zip"
+  }
+]

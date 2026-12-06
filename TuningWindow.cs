@@ -23,7 +23,7 @@ public sealed partial class Plugin {
         private static readonly ZoneDef[] DefaultSoft = (ZoneDef[])ZoneDef.SoftThighs.Clone();
         private static readonly (float Up, float Down, float Side) DefaultBend = (GrabRules.BendUp, GrabRules.BendDown, GrabRules.BendSide);
 
-        public TuningWindow(Plugin plugin) : base("Slappy & Grabby Tuning###GrabbySlappyTuning") {
+        public TuningWindow(Plugin plugin) : base("Slappy & Grabby — Lalafell Fork Tuning###GrabbySlappyLalafellTuning") {
             this.plugin = plugin;
             Size = new Vector2(460, 620);
             SizeCondition = ImGuiCond.FirstUseEver;

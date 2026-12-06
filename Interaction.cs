@@ -108,7 +108,7 @@ public sealed partial class Plugin {
         ImGui.SetNextWindowPos(viewport.Pos);
         ImGui.SetNextWindowSize(viewport.Size);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        var open = ImGui.Begin("##GrabbySlappyOverlay", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground |
+        var open = ImGui.Begin("##GrabbySlappyLalafellOverlay", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground |
             ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing |
             ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoNav);
         ImGui.PopStyleVar();
@@ -187,7 +187,7 @@ public sealed partial class Plugin {
                     (pickedSide < 0 || SideOf(t.Zone) == pickedSide));
             } else if(hovered >= 0 && SkinCovers(targets[hovered].Actor, ZoneDef.All[targets[hovered].Zone].Kind)) hovered = -1;
         }
-        ImGui.InvisibleButton("##GrabbySlappyArea", viewport.Size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
+        ImGui.InvisibleButton("##GrabbySlappyLalafellArea", viewport.Size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
         // group: the other cheek / breast of the same character goes with it (belly and thighs stay solo)
         var pair = -1;
         if(group && hovered >= 0 && ZoneDef.All[targets[hovered].Zone].Kind is ZoneKind.Butt or ZoneKind.Breasts or ZoneKind.Balls) {

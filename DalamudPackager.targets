@@ -3,7 +3,7 @@
   <Target Name="PackagePlugin" AfterTargets="Build">
     <DalamudPackager ProjectDir="$(ProjectDir)" OutputPath="$(OutputPath)"
                     AssemblyName="$(AssemblyName)" VersionComponents="3"
-                    MakeZip="true" Include="GrabbySlappy.dll;GrabbySlappy.pdb;GrabbySlappy.deps.json;GrabbySlappy.json;NAudio.Core.dll;NAudio.WinMM.dll"
+                    MakeZip="true" Include="GrabbySlappyLalafell.dll;GrabbySlappyLalafell.pdb;GrabbySlappyLalafell.deps.json;GrabbySlappyLalafell.json;NAudio.Core.dll;NAudio.WinMM.dll"
                     Condition="'$(Configuration)' == 'Release'" />
     <DalamudPackager ProjectDir="$(ProjectDir)" OutputPath="$(OutputPath)"
                     AssemblyName="$(AssemblyName)" VersionComponents="3"

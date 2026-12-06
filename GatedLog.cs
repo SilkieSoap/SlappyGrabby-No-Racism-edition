@@ -3,7 +3,7 @@ using Dalamud.Plugin.Services;
 
 namespace GrabbySlappy;
 
-// The log stays quiet unless logging is on (the dev window, or "/slappy debug" for anyone chasing a bug) - errors
+// The log stays quiet unless logging is on (the dev window, or "/slappylala debug" for anyone chasing a bug) - errors
 // always get through.
 public sealed class GatedLog {
     private readonly Func<IPluginLog> raw;
