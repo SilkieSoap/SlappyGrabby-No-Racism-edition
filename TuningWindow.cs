@@ -249,6 +249,8 @@ public sealed partial class Plugin {
             changed |= Slider("Penis fit", ref config.PenisFit, 0.5f, 2f, "%.2f", "When measured from the model: 1 = its measured thickness, more = looser. The mouse wheel sets it while holding.");
             var penisGap = config.PenisHandDistance * 100;
             if(Slider("Penis hand distance (cm)", ref penisGap, -2f, 2f, "%.2f", "The penis grip's own hand distance (not the general one): 0 = the palm right on the shaft,\nless = tighter, more = looser.")) { config.PenisHandDistance = penisGap / 100; changed = true; }
+            changed |= ImGui.Checkbox("More elbow examples", ref config.MoreArmExamples);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("On: where none of the posed example arms is near the way a hand reaches (hips, thighs, shoulders from the side...),\nworked-out ones give the elbow. Off: only the posed ones, as before - to compare.");
             changed |= ImGui.Checkbox("Steady elbows", ref config.SteadyElbows);
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("On: an arm holding something keeps its elbow where it was - it leans and turns with your upper body,\nbut an emote's arm swing doesn't drag it about. Off: the elbow follows the animation's (as before).");
             changed |= ImGui.Checkbox("Penis grip follows the arm", ref config.PenisAdaptiveGrip);

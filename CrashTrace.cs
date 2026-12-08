@@ -19,6 +19,7 @@ public sealed partial class Plugin {
         if(inCrashTrace) return;
         if(e.Exception is not (IndexOutOfRangeException or ArgumentOutOfRangeException or NullReferenceException or AccessViolationException)) return;
         if(crashTraceWritten >= 40) return;   // (enough - not every frame's)
+        if(!config.DebugLog && !IsDev()) return;   // (only while you're looking for a bug: /slappylala debug)
         inCrashTrace = true;
         try {
             crashTraceWritten++;
@@ -26,7 +27,9 @@ public sealed partial class Plugin {
             text.Append("==== ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")).Append("  ")
                 .Append(e.Exception.GetType().Name).Append(": ").Append(e.Exception.Message).AppendLine();
             text.AppendLine(new System.Diagnostics.StackTrace(1, false).ToString());
-            File.AppendAllText(Path.Combine(Interface.GetPluginConfigDirectory(), "crash_trace.txt"), text.ToString());
+            var path = Path.Combine(Interface.GetPluginConfigDirectory(), "crash_trace.txt");
+            if(File.Exists(path) && new FileInfo(path).Length > 512 * 1024) File.Delete(path);   // (kept small: started over)
+            File.AppendAllText(path, text.ToString());
         } catch(Exception) {
         } finally {
             inCrashTrace = false;

@@ -39,7 +39,7 @@ public sealed partial class Plugin {
         if(getCameraPositionHook != null || phoneCameraHookFailed) return;
         try {
             var manager = FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager.Instance();
-            var camera = manager != null ? manager->GetActiveCamera() : null;
+            var camera = manager != null ? manager->Camera : null;
             if(camera == null) return;
             var table = *(nint**)camera;
             if(table == null || table[16] == 0) return;
@@ -182,6 +182,6 @@ public sealed partial class Plugin {
         // (third person: so close in, the game would go first person - and stay inside you)
         var manager = FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager.Instance();
         var camera = manager != null ? manager->GetActiveCamera() : null;
-        if(camera != null && *(int*)((byte*)camera + 0x180) == 0) *(int*)((byte*)camera + 0x180) = 1;
+        if(camera != null && *(int*)&camera->ZoomMode == 0) *(int*)&camera->ZoomMode = 1;   // (first person -> third)
     }
 }

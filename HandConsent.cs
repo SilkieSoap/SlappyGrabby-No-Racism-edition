@@ -20,7 +20,7 @@ public sealed partial class Plugin {
     private string handsAsking = string.Empty;                              // the pair being asked about now
     private readonly Dictionary<string, DateTime> handsUnticked = new();    // (whitelist ticks you took off - they're told, a while)
 
-    private bool HandsWhitelisted(string uid) => config.SyncPairs.Any(p => p.Uid == uid && p.HandsOk) || AutoPrefForUid(uid)?.HandsOk == true;
+    private bool HandsWhitelisted(string uid) => ConsentFor(uid, static p => p.HandsOk, static a => a.HandsOk, config.DefHandsOk);
 
     /// <summary>You accept walking hand in hand with this pair (always, or this once).</summary>
     private bool IAcceptHands(string uid) => HandsWhitelisted(uid) || handsOnce.Contains(uid);
@@ -98,6 +98,39 @@ public sealed partial class Plugin {
         remote.AsksHands = Lists(d, "hq", syncUid);   // (their hold hands key on you)
     }
 
+    // ---- their Touch tick off for you: your hands and slaps don't land on them at all - not on your side, not on
+    // anyone's (hand holding has its own asking). Sent: whom you've got it off for ("tx").
+    private bool TouchRefused(nint actor) {
+        var real = PairOfCopy(actor) is var r and not 0 ? r : actor;
+        return RemoteFor(real) is { } theirs && MyIdent() is { Length: > 0 } mine && theirs.TouchDenies.Contains(mine);
+    }
+
+    private string TouchState() {
+        List<string>? no = null;
+        foreach(var remote in remotes.Values) {
+            if(remote.Owner == 0 || PairTouchAllowed(remote.Uid) || IdentOf(remote.Owner) is not { Length: > 0 } ident) continue;
+            if((no ??= new()).Count < 16) no.Add(ident);
+        }
+        return no == null ? string.Empty : ",\"tx\":[" + string.Join(',', no.ConvertAll(i => $"\"{i}\"")) + "]";
+    }
+
+    private void ReceiveTouch(RemotePlayer remote, JsonElement d) {
+        remote.TouchDenies.Clear();
+        if(d.TryGetProperty("tx", out var list) && list.ValueKind == JsonValueKind.Array)
+            foreach(var one in list.EnumerateArray())
+                if(one.ValueKind == JsonValueKind.String && one.GetString() is { Length: > 0 and <= 96 } who && remote.TouchDenies.Count < 16) remote.TouchDenies.Add(who);
+    }
+
+    /// <summary>A hand of yours on someone who's turned it off meanwhile: let go.</summary>
+    private void UpdateTouchRefused() {
+        foreach(var hold in hands) {
+            if(hold is not { Releasing: false } || ZoneDef.All[hold.Zone].Kind == ZoneKind.Hand || !TouchRefused(hold.Actor)) continue;
+            LetPartGo(hold);
+            hold.Releasing = true;
+        }
+        if(press is { } pressed && ZoneDef.All[pressed.Target.Zone].Kind != ZoneKind.Hand && TouchRefused(pressed.Target.Actor)) Release(clock.Elapsed.TotalSeconds);
+    }
+
     private void ReleaseHandsOn(nint actor) {
         var real = PairOfCopy(actor) is var r and not 0 ? r : actor;
         var copy = PairCopyOf(real);
@@ -137,7 +170,7 @@ public sealed partial class Plugin {
         if(!ImGui.Begin("##handsprompt", flags)) { ImGui.End(); return; }
         ImGui.TextColored(new Vector4(1f, 0.6f, 0.85f, 1f), name);
         ImGui.SameLine(0, 4);
-        ImGui.TextUnformatted("wants to hold hands, would you like to whitelist them into hand holding?");
+        ImGui.TextUnformatted("wants to hold hands with you - holding hands, whoever moves last leads the other.");
         ImGui.Spacing();
         var width = 120 * ImGuiHelpers.GlobalScale;
         // (the three buttons in the middle, under the question)

@@ -23,6 +23,11 @@ public sealed class AutoPairPref {
     public bool Paused;                  // not auto-paired with them
     public bool HandsOk;                 // whitelisted for walking hand in hand (no asking) - like a pair's
     public bool LeashOk;                 // whitelisted to put you on their leashes (no asking) - like a pair's
+    public bool KissOk;                  // whitelisted to kiss you (no asking)
+    public bool CarryOk;                 // whitelisted to pick you up and carry you (no asking)
+    public bool TouchOk = true;          // their grabs and slaps on you are shown (off: not - their hand holding / leash asks as ever)
+    public bool UndressOk;               // they can take your clothes off (the undress key) without you being asked
+    public bool DpsOk;                   // DPS with you (their /slappylala pussy | butthole | mouth) without you being asked
 }
 
 /// <summary>One of your characters' sync: its own secret (its own code) and its own pairs.</summary>
@@ -44,6 +49,11 @@ public sealed class SyncPair {
     public string Note = string.Empty;
     public bool HandsOk;                 // whitelisted for walking hand in hand (your yes - they still give theirs)
     public bool LeashOk;
+    public bool KissOk;                  // whitelisted to kiss you (no asking)
+    public bool CarryOk;                 // whitelisted to pick you up and carry you (no asking)
+    public bool TouchOk = true;          // their grabs and slaps on you are shown (off: not)
+    public bool UndressOk;               // they can take your clothes off (the undress key) without you being asked
+    public bool DpsOk;                   // DPS with you (their /slappylala pussy | butthole | mouth) without you being asked
     public bool Paused;                  // paused: not paired for now (the server isn't told about them) - kept in the list                 // whitelisted to put you on their leashes (yours only - not both ways)
 }
 
@@ -136,6 +146,11 @@ public sealed partial class Plugin {
     /// removing that one) - else not (someone else claiming to be them), said once.</summary>
     private string PinnedIdent(string uid, string ident) {
         if(ident.Length == 0 || uid.Length == 0) return ident;
+        // (nobody else is your own character: a pair saying so isn't taken - their hands would be drawn as yours)
+        if(ident == MyIdent()) {
+            if(pinSaid.Add(uid + ident)) Log.Warning($"[sync] {uid} says they're your own character - not taken");
+            return string.Empty;
+        }
         var now = DateTime.UtcNow;
         if(config.CodePins.TryGetValue(ident, out var pin) && pin.Uid != uid && (now - pin.Seen).TotalDays < PinDays) {
             // (a friend's new code: you added the new one and the old one isn't in your list any more)
@@ -168,6 +183,14 @@ public sealed partial class Plugin {
         syncUid = string.Empty;
         lastHere = string.Empty;
         syncPeers.Clear();
+    }
+
+    /// <summary>Whose messages are taken: a pair of yours that isn't paused - or, with auto-pair on, whoever the server
+    /// pairs you with. (The server only passes pairs' on; this is your own side's check.)</summary>
+    private bool TakenFrom(string uid) {
+        if(uid.Length == 0) return false;
+        foreach(var pair in config.SyncPairs) if(pair.Uid == uid) return !pair.Paused;
+        return config.AutoPair;
     }
 
     private void HandleSync(string text) {
@@ -206,6 +229,7 @@ public sealed partial class Plugin {
                         }
                     break;
                 case "here": {
+                    if(!TakenFrom(Str(root, "from"))) break;
                     var peer = Peer(Str(root, "from"));
                     peer.Online = true;
                     var ident = PinnedIdent(Str(root, "from"), Str(root, "ident"));
@@ -224,6 +248,7 @@ public sealed partial class Plugin {
                     break;
                 case "state":
                     // (a pair's state that doesn't read right - an old / changed / broken client: skipped, said once)
+                    if(!TakenFrom(Str(root, "from"))) break;
                     try { ReceiveState(Str(root, "from"), root); }
                     catch(Exception ex) when(ex is InvalidOperationException or FormatException or ArgumentException or OverflowException or KeyNotFoundException) {
                         if(badStateSaid.Add(Str(root, "from"))) Log.Warning($"[sync] pair {Str(root, "from")} sent something unreadable - skipped ({ex.Message})");
@@ -375,13 +400,14 @@ public sealed partial class Plugin {
     private bool DrawSyncSettings() {
         var changed = false;
         if(ImGui.Checkbox("Connect to sync", ref config.SyncEnabled)) changed = true;
+        if(ImGui.IsItemHovered()) ImGui.SetTooltip("Connects to the Slappy & Grabby server, so the people you pair with see your grabs, leashes and phone - and you theirs.\nOff: only you see what you do.");
         if(config.SyncEnabled) changed |= DrawAutoPairToggle();
         if(walkProblem.Length > 0) ImGui.TextColored(new System.Numerics.Vector4(1f, 0.5f, 0.4f, 1f), walkProblem);
         if(!config.SyncEnabled) {
             ImGui.TextDisabled("Not connected.");
             return changed;
         }
-        var status = sync?.Status ?? "Off";
+        var status = sync?.Status ?? "Waiting for your character";
         var good = status == "Connected";
         ImGui.TextColored(good ? new Vector4(0.5f, 1f, 0.5f, 1f) : new Vector4(1f, 0.8f, 0.4f, 1f), status);
         if(syncProblem.Length > 0) ImGui.TextColored(new Vector4(1f, 0.5f, 0.5f, 1f), syncProblem);
@@ -398,6 +424,7 @@ public sealed partial class Plugin {
         ImGui.SetNextItemWidth(140 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
         var enter = ImGui.InputTextWithHint("##addpair", "XXXXX-XXXXX", ref addPairText, 16, ImGuiInputTextFlags.EnterReturnsTrue);
         ImGui.SameLine();
+        if(ImGui.IsItemHovered()) ImGui.SetTooltip("A friend's sync code. You both add each other's code - paired only once both have.");
         if(ImGui.Button("Add pair") || enter) {
             var uid = CleanUid(addPairText);
             if(uid.Length == 0) addPairProblem = "That isn't a sync code (10 letters / digits).";
@@ -405,7 +432,7 @@ public sealed partial class Plugin {
             else if(config.SyncPairs.Any(p => p.Uid == uid)) addPairProblem = "Already added.";
             else if(config.SyncPairs.Count >= 200) addPairProblem = "That's the most pairs (200).";
             else {
-                config.SyncPairs.Add(new SyncPair { Uid = uid });
+                config.SyncPairs.Add(new SyncPair { Uid = uid, HandsOk = config.DefHandsOk, LeashOk = config.DefLeashOk, CarryOk = config.DefCarryOk, KissOk = config.DefKissOk, UndressOk = config.DefUndressOk, DpsOk = config.DefDpsOk, TouchOk = config.DefTouchOk });   // (starting from your defaults: the cog's Consent tab)
                 addPairText = addPairProblem = string.Empty;
                 changed = true;
                 SendPairs();
@@ -453,6 +480,15 @@ public sealed partial class Plugin {
                     if(ImGui.IsItemHovered()) ImGui.SetTooltip("Walking hand in hand with them without being asked (your yes - they say yes on theirs too).");
                     if(ImGui.Checkbox("Leash", ref pair.LeashOk)) changed = true;
                     if(ImGui.IsItemHovered()) ImGui.SetTooltip("They can put you on their leashes without you being asked.");
+                    if(ImGui.Checkbox("Carry", ref pair.CarryOk)) changed = true;
+                    if(ImGui.Checkbox("Kiss", ref pair.KissOk)) changed = true;
+                    if(ImGui.IsItemHovered()) ImGui.SetTooltip("They can pick you up and carry you without you being asked.");
+                    if(ImGui.Checkbox("Undress", ref pair.UndressOk)) changed = true;
+                    if(ImGui.IsItemHovered()) ImGui.SetTooltip("They can take your clothes off (their undress key, a hand on you) without you being asked.\nOff: you're asked each time. /slappylala redress puts everything back.");
+                    if(ImGui.Checkbox("DPS", ref pair.DpsOk)) changed = true;
+                    if(ImGui.IsItemHovered()) ImGui.SetTooltip("They can use DPS with your spots (/slappylala pussy, butthole, mouth) without you being asked.\nOff: you're asked each time.");
+                    if(ImGui.Checkbox("Touch", ref pair.TouchOk)) changed = true;
+                    if(ImGui.IsItemHovered()) ImGui.SetTooltip("Their grabs and slaps on you. Off: they don't land on you on your screen\n(hand holding and leashes still ask as ever).");
                     ImGui.EndPopup();
                 }
                 ImGui.SameLine();
@@ -530,6 +566,7 @@ public sealed partial class Plugin {
                             timeout.CancelAfter(TimeSpan.FromSeconds(15));
                             await socket.ConnectAsync(new Uri(url), timeout.Token);
                         }
+                        var connectedAt = DateTime.UtcNow;
                         while(outbox.TryDequeue(out _)) { }          // anything queued while away is stale
                         Status = "Signing in...";
                         await SendText(socket, "{\"t\":\"hello\",\"v\":1,\"key\":\"" + key + "\"}", token);
@@ -537,7 +574,8 @@ public sealed partial class Plugin {
                         var sending = SendQueued(socket, connection.Token);
                         await Task.WhenAny(receiving, sending);
                         connection.Cancel();
-                        wait = 2;
+                        // (it held a while: back quickly; closed on us straight away - refused, say: slower each time)
+                        if((DateTime.UtcNow - connectedAt).TotalSeconds > 30) wait = 2;
                         try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(2)); } catch { }
                     } catch(OperationCanceledException) when(token.IsCancellationRequested) {
                         break;

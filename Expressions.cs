@@ -16,6 +16,9 @@ public sealed partial class Plugin {
     private List<(ushort Id, string Name)>? faces;
     private Dictionary<ushort, int>? faceIndex;
     private int faceAt = -1;
+    private ushort neutralFace;      // (the game's own straight face: what a pucker's taken off with, if clearing the slot doesn't)
+    private readonly Dictionary<nint, int> faceResets = new();   // (a straight face put on to take a pucker off: frames till it's let go of itself)
+    private ushort kissFace;         // (the pucker: the face pose the game's own kissing emote plays - worn while kissing, Kiss.cs; 0: not found)
     internal ushort myFace;          // (0: none held)
     private int myFacePlays;         // (+1 each "again" - pairs play it again too)
     private sealed class FaceHold { public ushort Id; public int Plays; public ushort Seen = ushort.MaxValue; }
@@ -33,8 +36,14 @@ public sealed partial class Plugin {
                 var name = emote.Name.ExtractText();
                 if(name.Length == 0) continue;
                 var expression = emote.EmoteCategory.RowId == 3;
+                var pucker = name.Equals("Pucker Up", StringComparison.OrdinalIgnoreCase) || (emote.TextCommand.ValueNullable is { } said &&
+                    (said.Command.ExtractText().Equals("/puckerup", StringComparison.OrdinalIgnoreCase) || said.Alias.ExtractText().Equals("/puckerup", StringComparison.OrdinalIgnoreCase)));
+                var straight = name.Equals("Straight Face", StringComparison.OrdinalIgnoreCase) || (emote.TextCommand.ValueNullable is { } plain &&
+                    (plain.Command.ExtractText().Equals("/straightface", StringComparison.OrdinalIgnoreCase) || plain.Alias.ExtractText().Equals("/straightface", StringComparison.OrdinalIgnoreCase)));
                 foreach(var t in emote.ActionTimeline) {
                     if(t.RowId == 0 || t.ValueNullable is not { } row || !row.Key.ExtractText().StartsWith("facial/pose/", StringComparison.Ordinal)) continue;
+                    if(pucker && t.RowId <= ushort.MaxValue) kissFace = (ushort)t.RowId;
+                    if(straight && t.RowId <= ushort.MaxValue) neutralFace = (ushort)t.RowId;
                     if(!named.TryGetValue(t.RowId, out var had) || (expression && !had.Expression)) named[t.RowId] = (name, expression);
                 }
             }
@@ -97,6 +106,13 @@ public sealed partial class Plugin {
         if(SelfActor() is { } self && phoneUp && myFace != 0) wanted[self.Address] = (myFace, myFacePlays);
         foreach(var remote in remotes.Values)
             if(remote.Owner != 0 && remote.PhoneUp && remote.Face != 0 && ObjectAlive(remote.Owner)) wanted[remote.Owner] = (remote.Face, remote.FacePlays);
+        // (kissing: puckered up - unless a face of their own is held)
+        if(kissFace != 0)
+            foreach(var k in kissNow) {
+                if(!wanted.ContainsKey(k.Kisser) && ObjectAlive(k.Kisser)) wanted[k.Kisser] = (kissFace, 0);
+                // (mouth to mouth: the one who's kissed puckers up too)
+                if(k.Vertex == KissLipsVertex && !wanted.ContainsKey(k.Target) && ObjectAlive(k.Target)) wanted[k.Target] = (kissFace, 0);
+            }
         foreach(var who in new List<nint>(faceHolds.Keys)) {
             if(wanted.ContainsKey(who)) continue;
             // (let go: the face slot cleared - the game's own face back)
@@ -105,10 +121,36 @@ public sealed partial class Plugin {
                 var hold = faceHolds[who];
                 // (still ours on the face - not taken over since: the face slot stopped, the game's own face back)
                 var now = seq->TimelineIds[FaceSlot];
-                if(now == hold.Seen || now == hold.Id || hold.Seen == ushort.MaxValue) seq->SetSlotTimeline(FaceSlot, 0);
+                if(hold.Id == kissFace && kissFace != 0) {
+                    // the pucker: off, wherever it's got to - every slot that shows it stopped, the face's own too; then
+                    // the game's straight face put on over it for a moment (what takes an expression off, by hand)
+                    var ids = seq->TimelineIds;
+                    if(LoggingOn) {
+                        var shown = new System.Text.StringBuilder();
+                        for(var s = 0; s < ids.Length; s++) shown.Append(s == 0 ? string.Empty : ",").Append(ids[s]);
+                        Log.Warning($"[kiss] pucker off: face pose {hold.Id} (seen as {hold.Seen}), straight face {neutralFace}; slots {shown}");
+                    }
+                    for(var s = 0; s < ids.Length; s++) if(ids[s] != 0 && (ids[s] == hold.Id || ids[s] == hold.Seen)) seq->SetSlotTimeline((uint)s, 0);
+                    seq->SetSlotTimeline(FaceSlot, 0);
+                    if(neutralFace != 0) { seq->PlayTimeline(neutralFace, null); faceResets[who] = 30; }
+                }
+                else if(now == hold.Seen || now == hold.Id || hold.Seen == ushort.MaxValue) seq->SetSlotTimeline(FaceSlot, 0);
             }
             faceHolds.Remove(who);
         }
+        // (straight faces put on to take a pucker off: let go of after half a second - the game's own face back)
+        if(faceResets.Count > 0)
+            foreach(var who in new List<nint>(faceResets.Keys)) {
+                if(wanted.ContainsKey(who) || !ObjectAlive(who)) { faceResets.Remove(who); continue; }
+                var left = faceResets[who] - 1;
+                if(left > 0) { faceResets[who] = left; continue; }
+                faceResets.Remove(who);
+                if(((GameObjectStruct*)who)->ObjectKind != FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind.Pc) continue;
+                var seq = &((GameCharacter*)who)->Timeline.TimelineSequencer;
+                var ids = seq->TimelineIds;
+                for(var s = 0; s < ids.Length; s++) if(ids[s] != 0 && ids[s] == neutralFace) seq->SetSlotTimeline((uint)s, 0);
+                seq->SetSlotTimeline(FaceSlot, 0);
+            }
         foreach(var (who, (id, plays)) in wanted) {
             if(((GameObjectStruct*)who)->ObjectKind != FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind.Pc) continue;
             var seq = &((GameCharacter*)who)->Timeline.TimelineSequencer;

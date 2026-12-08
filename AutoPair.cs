@@ -54,6 +54,7 @@ public sealed partial class Plugin {
 
     private void OnFrameworkUpdate(Dalamud.Plugin.Services.IFramework framework) {
         EnsurePhoneMouse();   // (the selfie's right mouse button kept from the game: put on from the window's own thread)
+        FightKeysTick();      // (a fight's keys: read, and kept from the game, before it reads them)
         CheckBoneUpdatesPerFrame();
         try {
             if(!config.AutoPair || sync == null || (DateTime.UtcNow - autoQueriedAt).TotalSeconds < 2) return;
@@ -147,7 +148,7 @@ public sealed partial class Plugin {
 
     private AutoPairPref AutoPrefMake(string ident, string name) {
         var pref = AutoPrefFor(ident);
-        if(pref == null) { config.AutoPairPrefs.Add(pref = new AutoPairPref { Ident = ident }); if(config.AutoPairPrefs.Count > 500) config.AutoPairPrefs.RemoveAt(0); }
+        if(pref == null) { config.AutoPairPrefs.Add(pref = new AutoPairPref { Ident = ident, HandsOk = config.DefHandsOk, LeashOk = config.DefLeashOk, CarryOk = config.DefCarryOk, KissOk = config.DefKissOk, UndressOk = config.DefUndressOk, DpsOk = config.DefDpsOk, TouchOk = config.DefTouchOk }); if(config.AutoPairPrefs.Count > 500) config.AutoPairPrefs.RemoveAt(0); }
         if(name.Length > 0) pref.Name = name;
         return pref;
     }
@@ -218,6 +219,15 @@ public sealed partial class Plugin {
                 if(ImGui.IsItemHovered()) ImGui.SetTooltip("Walking hand in hand with them without being asked.");
                 if(ImGui.Checkbox("Leash", ref pref.LeashOk)) changed = true;
                 if(ImGui.IsItemHovered()) ImGui.SetTooltip("They can put you on their leashes without you being asked.");
+                if(ImGui.Checkbox("Carry", ref pref.CarryOk)) changed = true;
+                if(ImGui.Checkbox("Kiss", ref pref.KissOk)) changed = true;
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("They can pick you up and carry you without you being asked.");
+                if(ImGui.Checkbox("Undress", ref pref.UndressOk)) changed = true;
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("They can take your clothes off (their undress key, a hand on you) without you being asked.\nOff: you're asked each time. /slappylala redress puts everything back.");
+                if(ImGui.Checkbox("DPS", ref pref.DpsOk)) changed = true;
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("They can use DPS with your spots (/slappylala pussy, butthole, mouth) without you being asked.\nOff: you're asked each time.");
+                if(ImGui.Checkbox("Touch", ref pref.TouchOk)) changed = true;
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("Their grabs and slaps on you. Off: they don't land on you on your screen\n(hand holding and leashes still ask as ever).");
                 ImGui.EndPopup();
             }
             ImGui.SameLine();

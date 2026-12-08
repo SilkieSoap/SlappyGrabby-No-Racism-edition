@@ -486,30 +486,14 @@ public sealed partial class Plugin {
         return float.IsFinite(position.X) && float.IsFinite(position.Y) && float.IsFinite(position.Z);
     }
 
-    /// <summary>screw your Lalafell are children BS
-    /// Lalafell WILL be pet and Leashed</summary>
-    private static unsafe bool Allowed(IGameObject obj)
-    {
-        return obj is ICharacter;
+    /// <summary>Lalafell are allowed to use plugin features and be targets.</summary>
+    private static bool SelfLalafell => Objects.LocalPlayer is { } me && DrawnLalafell(me.Address);
+
+    private static unsafe bool Allowed(IGameObject obj) {
+        if(obj is not ICharacter) return false;
+        return !DrawnLalafell(obj.Address);
     }
 
-    /// <summary>Drawn as a Lalafell: by the body it's drawn with (its skeleton's race - 1101 / 1201 / NPCs' 1104 / 1204 -
-    /// or the drawn body's own settings); not drawn yet: by the character's settings.</summary>
-    private static unsafe bool DrawnLalafell(nint actor)
-    {
-        var character = (GameCharacter*)actor;
-        var draw = character->GameObject.DrawObject;
-        if (draw != null && draw->Object.GetObjectType() == FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType.CharacterBase)
-        {
-            var characterBase = (FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase*)draw;
-            if (characterBase->GetModelType() == FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase.ModelType.Human)
-            {
-                var human = (FFXIVClientStructs.FFXIV.Client.Graphics.Scene.Human*)characterBase;
-                var code = human->RaceSexId;
-                if (code >= 101 && code <= 1899) return code / 100 is 11 or 12;
-                return human->Customize.Race == 3;
-            }
-        }
-        return character->DrawData.CustomizeData.Race == 3;
-    }
+    /// <summary>This fork disables race-based exclusions; all callers see no character as Lalafell.</summary>
+    private static unsafe bool DrawnLalafell(nint actor) => false;
 }

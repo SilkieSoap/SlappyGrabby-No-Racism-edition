@@ -302,6 +302,7 @@ public sealed partial class Plugin {
     /// <summary>Picks the skin points the hand lands on (the dozen nearest the grip's spot) and the skin around them
     /// (for the fingers). Spots in the target's model space.</summary>
     private unsafe bool AnchorHand(HandHold hold, SkinCloud cloud, ZoneKind kind, Vector3 spot) {
+        if(handsCheapNow) return false;   // (a pair's hand some way off: on its spot, not stuck to the skin's own points)
         using var timing = Time("hands: landing on skin");
         var pose = Pose(hold.Actor, out _);
         if(pose == null) return false;

@@ -187,25 +187,162 @@ public sealed partial class Plugin {
 
         public override void PreDraw() {
             // (nobody on a leash any more: closed)
-            if(plugin.leashLines.Count == 0) { IsOpen = false; dragging = null; }
+            if(plugin.leashLines.Count == 0 && !Client.IsGPosing) { IsOpen = false; dragging = null; }
+        }
+
+        // (GPose: who's picked to hold one / to be on it, the hand, and its look)
+        private nint poseHolder, poseLeashed;
+        private int poseSide = 1;
+        private string poseSkin = string.Empty;
+
+        /// <summary>GPose: leashes put between any two of the characters there.</summary>
+        private void DrawPose() {
+            var config = plugin.config;
+            var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+            var actors = plugin.DpsPoseActors();
+            string NameOfActor(nint a) { foreach(var (address, name) in actors) if(address == a) return name; return "..."; }
+            if(poseSkin.Length == 0) poseSkin = plugin.PickedLook();
+            ImGui.TextColored(new Vector4(1f, 0.6f, 0.85f, 1f), "GPose");
+            if(actors.Count < 2) ImGui.TextDisabled("Two characters are needed in GPose.");
+            else {
+                void Pick(string label, ref nint picked) {
+                    var known = picked != 0 && NameOfActor(picked) != "...";
+                    if(!known) ImGui.BeginDisabled();
+                    ImGui.PushFont(Dalamud.Interface.UiBuilder.IconFont);
+                    var look = ImGui.Button($"{Dalamud.Interface.FontAwesomeExtensions.ToIconString(Dalamud.Interface.FontAwesomeIcon.Eye)}##eye{label}");
+                    ImGui.PopFont();
+                    if(!known) ImGui.EndDisabled();
+                    if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Target them in GPose.");
+                    if(look && known) plugin.DpsPoseTarget(picked);
+                    ImGui.SameLine();
+                    ImGui.SetNextItemWidth(190 * scale);
+                    if(!ImGui.BeginCombo(label, NameOfActor(picked))) return;
+                    foreach(var (address, name) in actors) if(ImGui.Selectable($"{name}##{address}", address == picked)) picked = address;
+                    ImGui.EndCombo();
+                }
+                Pick("Leasher##poseleash", ref poseHolder);
+                Pick("Leashed##poseleash", ref poseLeashed);
+                if(ImGui.RadioButton("Left hand##poseleash", poseSide == 0)) poseSide = 0;
+                ImGui.SameLine();
+                if(ImGui.RadioButton("Right hand##poseleash", poseSide == 1)) poseSide = 1;
+                ImGui.SetNextItemWidth(190 * scale);
+                if(ImGui.BeginCombo("Type##poseleash", LeashTypeName(poseSkin))) {
+                    foreach(var (typeId, typeName) in LeashTypes)
+                        if(ImGui.Selectable(typeName, typeId == TypePart(poseSkin))) poseSkin = KnownSkin(LookKey(typeId, SkinPart(poseSkin), HandlePart(poseSkin)));
+                    ImGui.EndCombo();
+                }
+                ImGui.SetNextItemWidth(190 * scale);
+                if(ImGui.BeginCombo("Look##poseleash", LeashSkinName(poseSkin))) {
+                    foreach(var (skinId, skinName, _) in LeashSkins)
+                        if(ImGui.Selectable(skinName, skinId == SkinPart(poseSkin))) poseSkin = KnownSkin(LookKey(TypePart(poseSkin), skinId, HandlePart(poseSkin)));
+                    ImGui.EndCombo();
+                }
+                var ok = poseHolder != 0 && poseLeashed != 0 && poseHolder != poseLeashed && NameOfActor(poseHolder) != "..." && NameOfActor(poseLeashed) != "...";
+                if(!ok) ImGui.BeginDisabled();
+                if(ImGui.Button("+ Add Leash##poseleash", new Vector2(140 * scale, 0))) plugin.PoseLeashAdd(poseHolder, poseLeashed, poseSide, poseSkin);
+                if(!ok) ImGui.EndDisabled();
+                if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("A leash from the leasher's hand to the leashed one. Between the same two again: that one changed to this.");
+            }
+            ImGui.Spacing();
+            // (the same as outside GPose: every leash there)
+            if(plugin.poseLeashes.Count > 0) {
+                var length = Math.Max((int)MathF.Round(plugin.poseLeashes[0].Line.Length * 100), 10);
+                ImGui.SetNextItemWidth(150 * scale);
+                if(ImGui.SliderInt("Chain Length", ref length, 10, 100, "%d%%"))
+                    foreach(var (_, line) in plugin.poseLeashes) line.Length = Math.Clamp(length / 100f, 0.1f, 1f);
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How much of the chain hangs between them - the rest is taken up into the hand.");
+            }
+            {
+                var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 2f) * 100);
+                ImGui.SetNextItemWidth(150 * scale);
+                if(ImGui.SliderInt("Chain Scale", ref size, 50, 200, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 2f);
+                if(ImGui.IsItemDeactivatedAfterEdit()) plugin.Save();
+                var off = (int)MathF.Round(config.LeashClearance * 100);
+                ImGui.SetNextItemWidth(150 * scale);
+                if(ImGui.SliderInt("Keeps off the body", ref off, 0, 50, "%d cm")) config.LeashClearance = Math.Clamp(off / 100f, 0f, 0.5f);
+                if(ImGui.IsItemDeactivatedAfterEdit()) plugin.Save();
+            }
+            // the leashes there: the hand each is in (a click swaps it), and an x to take it off
+            var remove = -1;
+            var changed = false;
+            for(var i = 0; i < plugin.poseLeashes.Count; i++) {
+                var (holder, line) = plugin.poseLeashes[i];
+                if(ImGui.SmallButton($"x##poseleashx{i}")) remove = i;
+                ImGui.SameLine();
+                if(ImGui.SmallButton($"{(line.Side == 0 ? "Left" : "Right")}##poseleashside{i}")) { line.Side = 1 - line.Side; changed = true; }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("The hand it's in - click for the other.");
+                ImGui.SameLine();
+                ImGui.TextUnformatted($"{NameOfActor(holder)}  ->  {NameOfActor(line.Actor)}  ({LeashTypeName(line.Skin)}{(line.Length < 0.995f ? $", {line.Length * 100:0}%" : string.Empty)})");
+                if(line.SpotRest != null) {
+                    ImGui.SameLine();
+                    if(ImGui.SmallButton($"Clip back##poseleashclip{i}")) { line.SpotRest = null; line.SpotOut = 0; }
+                    if(ImGui.IsItemHovered()) ImGui.SetTooltip("The clip's on a spot you picked - this puts it back where it goes.");
+                }
+            }
+            if(remove >= 0) { plugin.poseLeashes.RemoveAt(remove); changed = true; }
+            if(changed) plugin.PoseLeashesChanged();
+            if(plugin.poseLeashes.Count > 0)
+                ImGui.TextDisabled("Ctrl + click / drag on the leashed one: where it's clipped on.\nCtrl + the mouse wheel: the clip out of their skin / in closer.");
         }
 
         public override void Draw() {
+            if(Client.IsGPosing) { DrawPose(); return; }
             var config = plugin.config;
             var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
-            // the mode: pulled along behind you, or walked in front (/slappylala cpose)
+            // the mode: pulled along behind you, walked in front, or free (/slappylala cpose)
             if(ImGui.RadioButton("Pulled behind", config.LeashMode == 0) && config.LeashMode != 0) { config.LeashMode = 0; plugin.Save(); }
             ImGui.SameLine();
             if(ImGui.RadioButton("Walked in front", config.LeashMode == 1) && config.LeashMode != 1) { config.LeashMode = 1; plugin.Save(); }
-            // how far from you they walk (every spot nearer / further); let go of it: they walk to the new spots
-            ImGui.SetNextItemWidth(150 * scale);
-            var percent = (int)MathF.Round(config.LeashDistanceScale * 100);
-            if(ImGui.SliderInt("How far from you", ref percent, 40, 100, "%d%%")) config.LeashDistanceScale = percent / 100f;
-            if(ImGui.IsItemDeactivatedAfterEdit()) {
-                plugin.Save();
-                foreach(var line in plugin.leashLines) line.Relocating = true;
+            ImGui.SameLine();
+            if(ImGui.RadioButton("Free Mode", config.LeashMode == 2) && config.LeashMode != 2) { config.LeashMode = 2; plugin.Save(); }
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Nobody's walked along, pulled or slowed down - you both move as you like.");
+            // free mode: the chain's length - the rest of it taken up into your hand (every leash; one alone: the mouse
+            // wheel over it)
+            // (every mode: walking them, they walk that much closer too - no shorter than 30% there, or they'd be in you)
+            if(plugin.leashLines.Count > 0) {
+                var free = config.LeashMode == 2;
+                var least = free ? 10 : 30;
+                var length = Math.Max((int)MathF.Round(plugin.leashLines[0].Length * 100), least);
+                ImGui.SetNextItemWidth(150 * scale);
+                if(ImGui.SliderInt("Chain Length", ref length, least, 100, "%d%%"))
+                    foreach(var line in plugin.leashLines) {
+                        line.Length = Math.Clamp(length / 100f, least / 100f, 1f);
+                        if(!free) line.Relocating = true;   // (they walk over to where that puts them)
+                    }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip(free
+                    ? "How much of the chain hangs between you - the rest is taken up into your hand.\nOne leash alone: the mouse wheel over them below."
+                    : "How much of the chain hangs between you - the rest is taken up into your hand - and they walk that much closer.\nOne leash alone: the mouse wheel over them below.");
             }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("All their spots nearer to you (100%: as set up).");
+            // the chain's size: bigger / smaller links - on top of the size it has (yours - the others see your leashes so too)
+            {
+                var size = (int)MathF.Round(Math.Clamp(config.LeashChainScale, 0.5f, 2f) * 100);
+                ImGui.SetNextItemWidth(150 * scale);
+                if(ImGui.SliderInt("Chain Scale", ref size, 50, 200, "%d%%")) config.LeashChainScale = Math.Clamp(size / 100f, 0.5f, 2f);
+                if(ImGui.IsItemDeactivatedAfterEdit()) plugin.Save();
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("The chain's links bigger or smaller, on top of the size they already have (the handle stays as it is).\nBigger links make the same chain longer.");
+            }
+            // how far the chain keeps off the leashed one's body (yours - the others see your leashes so too)
+            {
+                var off = (int)MathF.Round(config.LeashClearance * 100);
+                ImGui.SetNextItemWidth(150 * scale);
+                if(ImGui.SliderInt("Keeps off the body", ref off, 0, 50, "%d cm")) config.LeashClearance = Math.Clamp(off / 100f, 0f, 0.5f);
+                if(ImGui.IsItemDeactivatedAfterEdit()) plugin.Save();
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far the chain keeps away from their chest and belly, so it doesn't hang into them.");
+            }
+            // how far from you they walk (every spot nearer / further); let go of it: they walk to the new spots
+            // (not in free mode: nobody's walked anywhere there)
+            if(config.LeashMode != 2) {
+                ImGui.SetNextItemWidth(150 * scale);
+                var percent = (int)MathF.Round(config.LeashDistanceScale * 100);
+                if(ImGui.SliderInt("How far from you", ref percent, 40, 100, "%d%%")) config.LeashDistanceScale = percent / 100f;
+                if(ImGui.IsItemDeactivatedAfterEdit()) {
+                    plugin.Save();
+                    foreach(var line in plugin.leashLines) line.Relocating = true;
+                }
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("All their spots nearer to you (100%: as set up).");
+            }
+            if(ImGui.Checkbox("Yank on click", ref config.LeashYankOnClick)) plugin.Save();
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("A click on someone on your leash - or on their name here - yanks it.\nOff: clicking them is a grab or slap as ever (right-click their name here: Yank).");
             ImGui.Spacing();
             spots.Clear();
             var width = 150 * scale;
@@ -234,13 +371,13 @@ public sealed partial class Plugin {
                             if(dragging == null && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 4)) dragging = line;
                             // (the mouse wheel over their name: their leash shorter / longer)
                             if(ImGui.IsItemHovered() && ImGui.GetIO().MouseWheel is var turn and not 0) {
-                                line.Length = Math.Clamp(line.Length + MathF.Sign(turn) * 0.05f, 0.3f, 1f);
+                                line.Length = Math.Clamp(line.Length + MathF.Sign(turn) * 0.05f, config.LeashMode == 2 ? 0.1f : 0.3f, 1f);
                                 line.Relocating = true;
                             }
                             // (a click - not a drag: a yank)
-                            if(clicked && dragging == null) plugin.TriggerYank(Objects.LocalPlayer?.Address ?? 0, line.Actor);
+                            if(clicked && dragging == null && config.LeashYankOnClick) plugin.TriggerYank(Objects.LocalPlayer?.Address ?? 0, line.Actor);
                             if(ImGui.IsItemHovered() && dragging == null)
-                                ImGui.SetTooltip("Click: a yank. Mouse wheel: their leash shorter / longer. Drag onto another spot to move them there (onto someone: you swap them).\nRight-click: unclip.");
+                                ImGui.SetTooltip((config.LeashYankOnClick ? "Click: a yank. " : string.Empty) + "Mouse wheel: their leash shorter / longer. Drag onto another spot to move them there (onto someone: you swap them).\nRight-click: unclip.");
                             if(ImGui.IsItemClicked(ImGuiMouseButton.Right)) ImGui.OpenPopup($"##leashmenu{side}{slot}");
                             if(ImGui.BeginPopup($"##leashmenu{side}{slot}")) {
                                 ImGui.TextDisabled(name);
@@ -249,6 +386,8 @@ public sealed partial class Plugin {
                                 if(ImGui.SliderInt("Leash##len", ref length, 30, 100, "%d%%")) { line.Length = length / 100f; line.Relocating = true; }
                                 if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far out their spot is (also: Ctrl + the mouse wheel over them).");
                                 if(ImGui.Selectable("Yank")) plugin.TriggerYank(Objects.LocalPlayer?.Address ?? 0, line.Actor);
+                                if(line.SpotRest != null && ImGui.Selectable("Clip back where it goes")) { line.SpotRest = null; line.SpotOut = 0; }
+                                if(line.SpotRest != null && ImGui.IsItemHovered()) ImGui.SetTooltip("The clip's on a spot you picked (Ctrl + click on them). This puts it back.");
                                 if(ImGui.BeginMenu($"Leash: {LeashSkinName(line.Skin)}")) {
                                     foreach(var (skinId, skinName, _) in LeashSkins)
                                         if(ImGui.MenuItem(skinName, string.Empty, skinId == SkinPart(line.Skin)))
@@ -315,6 +454,7 @@ public sealed partial class Plugin {
 
     /// <summary>Every frame (UI): the leashes window opened when someone's first clipped on.</summary>
     private void UpdateLeashWindow() {
+        UpdatePoseLeashes();
         var empty = leashLines.Count == 0;
         if(!empty && leashWindowWasEmpty && config.LeashWindow) leashWindow.IsOpen = true;
         leashWindowWasEmpty = empty;

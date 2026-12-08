@@ -140,6 +140,7 @@ public sealed partial class Plugin {
 
     /// <summary>Which skin this leash has: yours - the carried one's, or the one on them; a pair's - as they said.</summary>
     private string LeashSkinOf(nint holder, nint leashed) {
+        if(PoseLeashLine(holder, leashed) is { } posed) return posed.Skin;   // (GPose: one put between the two there)
         if(SelfActor() is { } me && me.Address == holder)
             return leashed == 0 ? leashCarrySkin : LeashLineOf(leashed)?.Skin ?? PickedLook();
         if(RemoteFor(holder) is { } remote) {
@@ -223,7 +224,7 @@ public sealed partial class Plugin {
         if(com == null) return;
         foreach(var key in wanted) {
             var skin = skins[key];
-            var isPhone = key.Leashed == PhoneSlot;
+            var isPhone = key.Leashed == PhoneSlot || key.Leashed == DpsPropSlot;
             if(isPhone && (leashSkinsFailed.Contains(skin) || leashModAll)) continue;   // (a phone's its own look, or none)
             if(leashSkinsFailed.Contains(skin)) skin = LeashSkinClassic;
             // (its skin changed: a new one in the new skin - this one's taken away)
@@ -246,7 +247,7 @@ public sealed partial class Plugin {
             var holder = key.Holder;
             // (no longer needed: gone at once - it used to linger, lying stiff where it was left)
             var gone = (now - a.WantedAt).TotalSeconds > 0.3 || a.Territory != territory || !ObjectAlive(holder) ||
-                (key.Leashed != 0 && key.Leashed != PhoneSlot && !ObjectAlive(key.Leashed));
+                (key.Leashed != 0 && key.Leashed != PhoneSlot && key.Leashed != DpsPropSlot && !ObjectAlive(key.Leashed));
             var now2 = (nint)com->GetObjectByIndex(a.Index);
             if(now2 == 0) { lock(leashActorsLock) leashActors.Remove(key); continue; }
             a.Address = now2;

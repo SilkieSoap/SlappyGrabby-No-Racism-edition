@@ -25,10 +25,17 @@ public sealed class Settings : IPluginConfiguration {
     public bool LeadStrangersTest;             // (test, dev only) another player who isn't synced: led / leashed on your screen too, held and placed like a real pair
     public bool RealPairs = true;               // a pair walking with you: their real character held and placed by us (else a copy)
     public bool HoldHandsToggle;                // the hold hands key: pressed once on / once off (else held)
+    public int UndressKey;                      // press, a hand on someone (or yourself): what's worn where the hand placed last is comes off (Glamourer) - a pair is asked first
+    public Dictionary<int, UndressPiece> UndressAs = new();   // per piece (Glamourer's slot): what it becomes taken off - none: nothing (OptionsWindow.cs)
+    public Dictionary<int, int> UndressWith = new();          // an accessory's slot -> the piece it comes off with
     public int LetGoKey;                        // press: every hand lets go, no walking together (pairs holding yours let go too)
     public int HoldHandsKey;                    // hold: hold hands with your target / the nearest whitelisted pair (they come over); let go: hands part
     public int UpDownMirrorKey = (int)VirtualKey.OEM_PERIOD;                 // press: group grabs mirror up / down too (one up, the other down); again: back. 0 = not set
-    public float MaxDistance = 4.5f;            // camera to body, metres (times the character's size)
+    public bool ReachTo8;                       // (once: everyone's reach taken up to the new 8 m - it was 4.5)
+    // what someone you haven't set anything for starts with (the cog's Consent tab): asked each time unless ticked - grabs and slaps shown unless unticked
+    public bool DefHandsOk, DefLeashOk, DefCarryOk, DefKissOk, DefUndressOk, DefDpsOk;
+    public bool DefTouchOk = true;
+    public float MaxDistance = 8f;            // camera to body, metres (times the character's size)
     public float Strength = 1f;                 // slap and grab size
     public float PullLimit = 1f;                // how far a grab may drag (times each part's limit)
     public float Bounce = 1f;                   // spring speed, 100% at most (lower = slower, heavier wobble)
@@ -67,6 +74,7 @@ public sealed class Settings : IPluginConfiguration {
     public float TailRadius = 0.025f;          // how thick a held tail / ear is (metres, on a usual body): the fingers wrap round it
     public float EarRadius = 0.01f;
     public float PenisFit = 1f;
+    public bool MoreArmExamples = true;         // the elbow: the worked-out example arms used too, where no posed one is near (hips, thighs, shoulders from the side...)
     public bool SteadyElbows = false;           // a held arm's elbow kept where it was (turned with your upper body), not wherever the animation swings it
     public bool PenisAdaptiveGrip = true;      // the penis grip made for where the arm comes from (else the one grip from the animation)
     public float PenisGripTilt = 15f;           // (degrees) the hand slanted along the shaft, the thumb's way
@@ -92,11 +100,26 @@ public sealed class Settings : IPluginConfiguration {
     public bool KeepNpcsInView = true;          // a led NPC: a copy on your screen walks with you (never drops out of range)
     public bool LeadByHand = true;              // holding someone's hand and slow-walking: they walk along (on your screen)
     public bool ClickMoveTest = false;          // test: Shift + left-click the ground to walk there
+    public bool VanillaFollow = false;          // led by the hand / on a leash: your game's own /follow does the walking (not the plugin's)
     public bool WalkWithPair = true;            // a pair leading you by the hand: your character walks with them (the game's movement input - instead of /follow)
     public float LeadTrail = 0.05f;             // leading by the hand: how far they walk behind your shoulder, more the quicker you go (0 = level beside you)
     public float LeadStart = 0.4f;              // leading by the hand: the trail / drag they start with as you set off (eased to the sliders over the catch up time)
     public float LeadSettle = 1f;                // leading by the hand: how long (seconds) after setting off the trail / drag takes to ease to the sliders
-    public float LeashClearance = 0.19f;        // on a leash: how far the chain keeps off the leashed one's chest / belly (m)
+    public bool PhoneEyesByGame;                // (off - it crashed the game for some characters) the eyes aimed at the phone through the game's own look-at
+    public bool DelayedFollowDrawn;             // ...and on your own screen you're still drawn at your spot beside them
+    public List<uint> KeybindJobs = new();      // the keys only work on these jobs (none: all of them)
+    public int KeybindHuds;                     // ...only in these HUD layouts (a bit each, 1 to 4; none: any)
+    public bool KeybindNoWeapon;                // ...never with your weapon drawn
+    public int CrouchKey;                       // held: the mouse wheel takes you down and back up (Crouch.cs). 0 = not set
+    public int KissKey;                         // held: the mouse kisses (lips on a spot of skin) - whether kissing mode's on or not. 0 = not set
+    public bool KissCrouch = true;              // a kiss too low for a lean: crouched, down on the knees to it
+    public bool GrabCrouchOn;                   // (experimental - off unless ticked) a grab out of the arms' reach: the legs take the body to it; was GrabCrouch
+    public int KissSounds = 1;                  // (which kisses are heard: 0 none, 1 regular, 2 wet, 3 suckles)
+    public float[] CarryNudges = System.Array.Empty<float>();   // (per way of carrying: the carried one moved left, up, forward - metres)
+    public float DelayedFollowSeconds = 1f;   // ...by about this long (a little more or less from one stretch to the next)
+    public bool DelayedFollowing;               // following a pair by the hand: after them, a little late and a little off - not with them to the centimetre
+    public float LeashChainScale = 1f;          // your leashes' chains: their links bigger / smaller, on top of their size (0.5 .. 2)
+    public float LeashClearance = 0.19f;       // on a leash: how far the chain keeps off the leashed one's chest / belly (m)
     public float LeashClipForward = 0.044f;     // on a leash: the clip, in front of the neck bone (m)
     public float LeashClipDown = -0.004f;        // on a leash: the clip, below the neck bone (m)
     public float LeashSize = 1.5f;                // on a leash: the whole leash bigger / smaller (longer too)
@@ -112,7 +135,8 @@ public sealed class Settings : IPluginConfiguration {
     public float[] LeashFrontDistance = { 1.45f, 1.20f, 1.58f, 1.45f, 1.20f, 1.58f };
     public bool LeashScaleByBody = true;        // on a leash: the leash (and how far they walk) sized to the leashed one
     public float LeashBodyHeight = 1.45f;       // ...the neck height (m) the leash is made for: taller ones get a bigger one
-    public int LeashMode;                       // on a leash: 0 they're pulled along behind you, 1 you walk them in front
+    public bool LeashYankOnClick = true;        // a click on someone on your leash (or on their name in the leashes window) yanks it
+    public int LeashMode;                       // on a leash: 0 they're pulled along behind you, 1 you walk them in front, 2 free (nobody's led)
     public bool LeashRingSlides = true;         // the collar's ring slides round the neck toward the one pulling (no chain through the body)
     public float LeashClipBack = 0.07f;         // ...the collar's back: how far behind the neck bone (m)
     public float LeashHandleThick = 1f;       // the leash's hand loop: the strap that much thicker (it was a thin flat band)
@@ -163,13 +187,22 @@ public sealed class Settings : IPluginConfiguration {
     public PhonePose PhoneMe = PhonePose.MeDefault(), PhoneSelfie = PhonePose.SelfieDefault(), PhoneBack = PhonePose.BackDefault();   // how the phone's held in each mode ("Me": what pairs see too)
     public PhonePose PhoneSeen = PhonePose.SeenDefault();   // how pairs see you hold it from a selfie (and "Me" after one) - your selfie screen stays as Selfie
     public System.Collections.Generic.Dictionary<string, SignPlace> SignPlaces = new();   // (each hand sign: where it's held - HandSigns.cs)
+    public bool DpsOn = true;                   // DPS: the shaft bent into a pair's spot (/slappylala pussy | butthole | mouth)
+    public bool DpsShowSpots = true;            // your spots shown on you - while their settings are open in the DPS tab
+    public DpsHole[]? DpsHoles;                 // your three spots: pussy, butthole, mouth (Dps.cs)
+    public System.Numerics.Vector2? FightBarAt;                 // (the fight bar moved: its corner, as a share of the screen; null: bottom middle)
     public System.Numerics.Vector2? PhoneBarAt;                 // (the phone's bars moved: their corner, as a share of the screen; null: bottom middle)
     public Dictionary<string, System.Numerics.Vector2> PhoneCamRace = new() { ["Lalafell F"] = new(-0.011f, 0.167f), ["Lalafell M"] = new(-0.011f, 0.167f) };   // (the selfie camera per race / body: right (X), up (Y) - as drawn, times your size)
     public float PhoneCamHeight = -0.274f;                           // (the selfie / back camera straight up (+) or down (-) - world up, times your size)
-    public float PhoneSitDown = 0.2f;                           // (the phone camera brought down while sat - /sit, /groundsit)
+    public float PhoneSitDown = 0.2f;
+    public bool PhoneLight = true;                              // (the phone's light while its camera's up - only you see it)
+    public float PhoneLightBrightness = 0.1f, PhoneLightRange = 3f, PhoneLightOut = 0f;   // (how bright, how far it reaches (x size), out from the lens toward the face (m, x size))
+    public System.Numerics.Vector3 PhoneLightColour = new(1f, 0.95f, 0.88f);   // (its colour - a warm white)                           // (the phone camera brought down while sat - /sit, /groundsit)
     public string SignFile = string.Empty;                      // (dev: the Blender export to try signs from)
     // (below: the phone's settings from before each mode had its own - read once, into the three above; the camera's,
     // the limits, the guides, the size and the case are still used from here)
+    // (counted on your own game only - never sent)
+    public int StatSlapsGiven, StatSlapsTaken, StatHandsHeld, StatLeashesClipped, StatTimesLeashed;
     public bool PhoneGrid = true;               // the phone's grid (and black outside the shot) in Selfie / Back - the bar's "Grid"
     public bool PhoneRightHand;                 // the phone in the right hand: every mode's setup mirrored
     public bool PhoneNoticeOff;                 // the phone's "very unfinished" heads-up: don't show it again
@@ -257,7 +290,7 @@ public sealed partial class Plugin : IDalamudPlugin {
     [PluginService] public static INamePlateGui NamePlates { get; private set; } = null!;
     [PluginService] public static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
 
-    // fork-specific names avoid command collisions with the original plugin
+    // every name it answers to (all open the settings)
     private static readonly string[] CommandNames = { "/slappylala", "/grabbyslappylala" };
     // the game's render call, after animation has posed the characters (the same place Customize+ edits bones)
     private const string RenderSignature = "E8 ?? ?? ?? ?? 48 81 C3 ?? ?? ?? ?? BF ?? ?? ?? ?? 33 ED";
@@ -267,6 +300,7 @@ public sealed partial class Plugin : IDalamudPlugin {
     private readonly WindowSystem windows = new("GrabbySlappyLalafell");
     private readonly WindowSystem devWindows = new("GrabbySlappyLalafellDev");   // (the dev window: stays with the game's UI hidden)
     private readonly SettingsWindow settingsWindow;
+    private readonly OptionsWindow optionsWindow;
     internal readonly Window tuningWindow;
     private Hook<RenderDelegate>? renderHook;
     private string hookProblem = string.Empty;
@@ -280,6 +314,11 @@ public sealed partial class Plugin : IDalamudPlugin {
         }
         // (the new hand loop - a real leash's, riveted, lined: made the size it should be, so the old loop's stretching
         // goes back to none, once)
+        config.VanillaFollow = false;   // (its tick's gone: the plugin does the walking)
+        if(!config.ReachTo8) {
+            if(config.MaxDistance < 8f) config.MaxDistance = 8f;
+            config.ReachTo8 = true;
+        }
         if(!config.LeashHandleV2) {
             config.LeashHandleThick = 1f; config.LeashHandleLength = 1f; config.LeashHandleWidth = 1f;
             config.LeashHandleV2 = true;
@@ -399,7 +438,7 @@ public sealed partial class Plugin : IDalamudPlugin {
             config.SyncEnabled = true; config.FollowWhenLed = true; config.WalkWithPair = true; config.WalkWhenHolding = true;
             config.LeadTrail = 0.05f; config.LeadStart = 0.4f; config.LeadSettle = 1f; config.LeadDrag = 0.08f;
             config.PairCopies = true; config.MatchFacing = true;
-            config.MaxDistance = 4.5f; config.ClickTime = 0.18f;
+            config.MaxDistance = 8f; config.ClickTime = 0.18f;
             config.Version = 17;
             Save();
         }
@@ -538,12 +577,16 @@ public sealed partial class Plugin : IDalamudPlugin {
         }
         settingsWindow = new SettingsWindow(this);
         windows.AddWindow(settingsWindow);
+        optionsWindow = new OptionsWindow(this);
+        windows.AddWindow(optionsWindow);
         devWindow = new DevWindow(this);
         devWindows.AddWindow(devWindow);
         tuningWindow = new TuningWindow(this);
         windows.AddWindow(tuningWindow);
         leashWindow = new LeashWindow(this);
         windows.AddWindow(leashWindow);
+        carryWindow = new CarryWindow(this);
+        windows.AddWindow(carryWindow);
         leashPickWindow = new LeashPickWindow(this);
         windows.AddWindow(leashPickWindow);
         // Dalamud hides plugin drawing in GPose by default - and the grab / slap overlay is drawing, so keep it on there
@@ -574,17 +617,39 @@ public sealed partial class Plugin : IDalamudPlugin {
                     Save();
                     if(IsDev()) Chat.Print("[Slappy & Grabby] dev tools on (/slappylala dev).");
                 }
+                else if(arg.Equals("stop", StringComparison.OrdinalIgnoreCase) || arg.Equals("letgo", StringComparison.OrdinalIgnoreCase) || arg.Equals("let go", StringComparison.OrdinalIgnoreCase) ||
+                        arg.Equals("let go all", StringComparison.OrdinalIgnoreCase) || arg.Equals("letgoall", StringComparison.OrdinalIgnoreCase)) {
+                    LetGoOfEverything("/slappylala " + arg.ToLowerInvariant());
+                    Chat.Print("[Slappy & Grabby] let go of everything - hands, leashes, walking with anyone.");
+                }
+                else if(arg.Equals("redress", StringComparison.OrdinalIgnoreCase) || arg.Equals("dress", StringComparison.OrdinalIgnoreCase)) RedressCommand();
+                else if(arg.Equals("dress target", StringComparison.OrdinalIgnoreCase) || arg.Equals("redress target", StringComparison.OrdinalIgnoreCase)) RedressTargetCommand();
+                else if(DpsCommandText(arg)) { }
+                else if(arg.Equals("fight", StringComparison.OrdinalIgnoreCase)) FightCommand(string.Empty);
+                else if(arg.StartsWith("fight ", StringComparison.OrdinalIgnoreCase)) FightCommand(arg[6..].Trim());
+                else if(arg.Equals("hold", StringComparison.OrdinalIgnoreCase)) HoldCommand();
+                else if(arg.Equals("yank", StringComparison.OrdinalIgnoreCase)) YankCommand();
+                else if(arg.Equals("unleash", StringComparison.OrdinalIgnoreCase)) {
+                    Chat.Print(SlipLeashes() ? "[Slappy & Grabby] slipped off the leash - it can't go back on you for 30 seconds." : "[Slappy & Grabby] you aren't on anyone's leash.");
+                }
                 else if(arg.Equals("leash", StringComparison.OrdinalIgnoreCase)) LeashCommand(null);
                 else if(arg.StartsWith("leash ", StringComparison.OrdinalIgnoreCase)) LeashCommand(arg[6..].Trim());
                 else if(arg.Equals("phone", StringComparison.OrdinalIgnoreCase)) PhoneCommand();
                 else if(arg.Equals("cpose", StringComparison.OrdinalIgnoreCase)) ChangePose();
+                else if(arg.Equals("carry", StringComparison.OrdinalIgnoreCase)) CarryCommand();
+                else if(arg.Equals("kiss", StringComparison.OrdinalIgnoreCase)) KissCommand();
+                else if(arg.Equals("carries", StringComparison.OrdinalIgnoreCase)) {
+                    if(carries.Count > 0) carryWindow.Toggle();
+                    else Chat.Print("[Slappy & Grabby] you aren't carrying anyone.");
+                }
                 else if(arg.Equals("leashes", StringComparison.OrdinalIgnoreCase)) {
                     if(leashLines.Count > 0) leashWindow.Toggle();
                     else Chat.Print("[Slappy & Grabby] nobody's on your leash.");
                 }
-                else settingsWindow.Toggle();
+                else if(arg.Length == 0) settingsWindow.Toggle();
+                else Chat.Print("[Slappy & Grabby] /slappylala - settings. /slappylala leash [type] - a leash in your hands. /slappylala leashes - who's on them. /slappylala phone - the phone. /slappylala cpose - the leash pose, or (holding hands / carrying) the next way of it. /slappylala carry - pick your target up (a pair, or an NPC; up to 4), on them again: put down. /slappylala carries - who you carry. /slappylala hold - hold hands with your target (again: let go). /slappylala yank - yank your leash. /slappylala stop (or letgo) - let go of everything. /slappylala unleash - slip off a pair's leash. /slappylala redress - back on, what the undress key took off. /slappylala dress target - asks your target (a pair) to get dressed again. /slappylala top <pussy | butthole | mouth> - DPS: yours into your target's (a pair); /slappylala bot <...> - theirs into yours. /slappylala dps - its settings (and, in GPose, who gives and receives). /slappylala fight - invites your target (a pair) to a fight; /slappylala fight leave - out of it. /slappylala debug - logging for a bug report.");
             }) {
-                HelpMessage = "Open Slappy & Grabby — Lalafell Fork settings.",
+                HelpMessage = "Open Slappy & Grabby — Lalafell Fork settings. /slappylala stop (or letgo): let go of everything. /slappylala unleash: slip off a pair's leash.",
                 ShowInHelp = name == CommandNames[0],
             });
         try {
@@ -605,88 +670,118 @@ public sealed partial class Plugin : IDalamudPlugin {
 
     public void Dispose() {
         objectsGoing = true;   // (unloading: our objects go at once, not queued for a bone update that won't come)
-        StopCrashTrace();
-        StopLookAtHook();
-        StopPhoneCameraHook();
-        StopFlipCameraHook();
-        StopPhoneMouse();
-        try { LockCameraZoom(false); } catch(Exception) { }   // (the camera's zoom as it was)
-        try { PutPhoneAway(); } catch(Exception) { }
-        foreach(var name in CommandNames) Commands.RemoveHandler(name);
-        Interface.UiBuilder.Draw -= OnDraw;
-        Framework.Update -= OnFrameworkUpdate;
-        Interface.UiBuilder.OpenMainUi -= OpenSettings;
-        Interface.UiBuilder.OpenConfigUi -= OpenSettings;
-        renderHook?.Disable();
-        renderHook?.Dispose();
-        StopWalkHook();
-        RestoreLegacyMovement();
-        DisposeFreezeTest();
-        NamePlates.OnNamePlateUpdate -= HideHiddenNamePlates;
-        NamePlates.OnPostDataUpdate -= HideHiddenPlateNodes;
-        AddonLifecycle.UnregisterListener(Dalamud.Game.Addon.Lifecycle.AddonEvent.PreDraw, new[] { "_TargetCursor", "_TargetCursorGround" }, TargetArrowPreDraw);
-        if(targetCircleWas == true) try { GameConfig.UiControl.Set("TargetCircleType", 1u); } catch(Exception) { }
-        try { HideTargetArrow(false); } catch(Exception) { }
-        StopSync();
-        StopLead();
-        StopSounds();
-        RemoveAllLeashActors();
+        // (each step on its own: one that fails doesn't leave a hook or a handler behind in code that's gone)
+        void Step(Action step) { try { step(); } catch(Exception ex) { try { Log.Warning($"[unload] {ex.Message}"); } catch(Exception) { } } }
+        Step(() => { renderHook?.Disable(); renderHook?.Dispose(); });
+        Step(StopWalkHook);
+        Step(StopLookAtHook);
+        Step(StopPhoneCameraHook);
+        Step(StopFlipCameraHook);
+        Step(StopPhoneMouse);
+        Step(StopCrashTrace);
+        Step(() => Interface.UiBuilder.Draw -= OnDraw);
+        Step(() => Framework.Update -= OnFrameworkUpdate);
+        Step(() => LockCameraZoom(false));   // (the camera's zoom as it was)
+        Step(PutPhoneAway);
+        Step(RemovePhoneLight);
+        Step(() => { foreach(var name in CommandNames) Commands.RemoveHandler(name); });
+        Step(() => Interface.UiBuilder.OpenMainUi -= OpenSettings);
+        Step(() => Interface.UiBuilder.OpenConfigUi -= OpenSettings);
+        Step(() => SaveStats(true));
+        Step(RestoreLegacyMovement);
+        Step(RestoreWalkToggle);   // (your walk / run as it was)
+        Step(DisposeFreezeTest);
+        Step(() => NamePlates.OnNamePlateUpdate -= HideHiddenNamePlates);
+        Step(() => NamePlates.OnPostDataUpdate -= HideHiddenPlateNodes);
+        Step(() => AddonLifecycle.UnregisterListener(Dalamud.Game.Addon.Lifecycle.AddonEvent.PreDraw, new[] { "_TargetCursor", "_TargetCursorGround" }, TargetArrowPreDraw));
+        Step(() => { if(targetCircleWas == true) GameConfig.UiControl.Set("TargetCircleType", 1u); });
+        Step(() => HideTargetArrow(false));
+        Step(StopSync);
+        Step(StopLead);
+        Step(StopSounds);
+        Step(RemoveAllLeashActors);
         objectsGoing = true;   // (the bone update's off now: anything still waiting goes at once)
-        DeleteQueuedObjects();
-        windows.RemoveAllWindows();
-        devWindows.RemoveAllWindows();
+        Step(DeleteQueuedObjects);
+        Step(() => windows.RemoveAllWindows());
+        Step(() => devWindows.RemoveAllWindows());
     }
 
     private void OpenSettings() => settingsWindow.IsOpen = true;
     internal void Save() => Interface.SavePluginConfig(config);
 
-    private void OnDraw() {
-        try {
-            PerfFrame();
-            UpdateTyping();   // (typing in the chat box: none of our keys)
-            KeepDevWindowsClosed();
-            UpdateFreezeTest();
-            UpdateFloorProbe();
-            using(Time("sync")) UpdateSync();
-            UpdateHandConsent();
-            UpdateLeashConsent();
-            heldWriting = true;
-            try { using(Time("lead")) UpdateLead(Dalamud.Bindings.ImGui.ImGui.GetIO().DeltaTime); }
-            finally { heldWriting = false; }
-            TidyHeld();
-            CopyFloorToCopies();
-            UpdateBeingLed();
-            UpdateLetGoKey();
-            UpdateHoldHandsKey();
-            using(Time("walk with pair")) UpdateWalkWithPair();
-            TurnFirstPersonCamera();
-            using(Time("watching pairs")) UpdateWatchers();
-            UpdateTargetCircle();
-            // (the list is made on the render side: a character in it may have gone since - only ones still there are read,
-            // reading a gone one's skeleton crashed the game)
-            using(Time("C+ undo (draw)")) {
-                var followedNow = deltaActors;
-                if(followedNow.Length > 0) {
-                    var alive = new System.Collections.Generic.HashSet<nint>();
-                    foreach(var obj in Objects) alive.Add(obj.Address);
-                    foreach(var followed in followedNow) if(alive.Contains(followed)) UpdateDelta(followed);
-                }
+    // (each of the frame's steps on its own: one that fails doesn't stop the ones after it - said once every few
+    // seconds, not every frame)
+    private readonly Dictionary<string, DateTime> stepFailedAt = new();
+    private void Step(string name, Action step, Action? failed = null) {
+        try { using(Time(name)) step(); }
+        catch(Exception ex) {
+            if(!stepFailedAt.TryGetValue(name, out var said) || (DateTime.UtcNow - said).TotalSeconds > 5) {
+                stepFailedAt[name] = DateTime.UtcNow;
+                Log.Error(ex, $"Slappy & Grabby: {name} failed.");
             }
-            using(Time("refresh hands")) RefreshHands();
-            UpdateLeashReach();
-            UpdateLeashWindow();
-            UpdateRopeGrounds();
-            UpdateSounds();
-            UpdateLeashActors();
-            UpdatePhone();
-            if(!UpdateNippleSpot() && !UpdateMinionSpot() && !UpdateLeashClick() && !UpdateYankClick()) using(Time("interaction")) UpdateInteraction();
-            UpdateZoomLock();
-            DrawHandDebug();
-            using(Time("draw skin dots")) DrawSkin();
-        } catch(Exception ex) {
-            Log.Error(ex, "Slappy & Grabby interaction failed.");
-            EndGrab();
+            try { failed?.Invoke(); } catch(Exception) { }
         }
+    }
+
+    private void OnDraw() {
+        Step("frame start", () => {
+            PerfFrame();
+            { var view = Dalamud.Bindings.ImGui.ImGui.GetMainViewport(); viewAt = view.Pos; viewSize = view.Size; }   // (the screen, for what the bone update leaves out when it's off it)
+            UpdateTyping();   // (typing in the chat box: none of our keys)
+            keysOff = !KeysAllowedNow();
+            KeepDevWindowsClosed();
+            // (the settings window closed while it waited for a key: not waiting any more - or no key of ours works)
+            if(CapturingKey != 0 && !settingsWindow.IsOpen) CapturingKey = 0;
+            MoreArmExamples = config.MoreArmExamples;
+        });
+        Step("freeze test", UpdateFreezeTest);
+        Step("floor probe", UpdateFloorProbe);
+        Step("sync", UpdateSync);
+        Step("hand consent", UpdateHandConsent);
+        Step("leash consent", UpdateLeashConsent);
+        Step("lead", () => {
+            heldWriting = true;
+            try { UpdateLead(Dalamud.Bindings.ImGui.ImGui.GetIO().DeltaTime); }
+            finally { heldWriting = false; }
+        });
+        Step("tidy held", TidyHeld);
+        Step("floor to copies", CopyFloorToCopies);
+        Step("being led", UpdateBeingLed);
+        Step("let go key", UpdateLetGoKey);
+        Step("undress", () => { UpdateUndressKey(); UpdateUndressConsent(); });
+        Step("fight", UpdateFight);
+        Step("dps", UpdateDps);
+        Step("carry", UpdateCarry);
+        Step("kiss", UpdateKiss);
+        Step("crouch", UpdateCrouch);
+        Step("touch", UpdateTouchRefused);
+        Step("hold hands key", UpdateHoldHandsKey);
+        // (it failed: nothing of a moment ago goes on steering you / holding your keys)
+        Step("walk with pair", UpdateWalkWithPair, () => { walkTarget = null; walkFacing = float.NaN; leashedByPair = false; onPairLeash = false; carriedLocked = false; });
+        Step("first person camera", TurnFirstPersonCamera);
+        Step("watching pairs", UpdateWatchers);
+        Step("target circle", UpdateTargetCircle);
+        // (the list is made on the render side: a character in it may have gone since - only ones still there are read,
+        // reading a gone one's skeleton crashed the game)
+        Step("C+ undo (draw)", () => {
+            var followedNow = deltaActors;
+            if(followedNow.Length > 0) {
+                var alive = new System.Collections.Generic.HashSet<nint>();
+                foreach(var obj in Objects) alive.Add(obj.Address);
+                foreach(var followed in followedNow) if(alive.Contains(followed)) UpdateDelta(followed);
+            }
+        });
+        Step("refresh hands", RefreshHands);
+        Step("leash reach", UpdateLeashReach);
+        Step("leash window", UpdateLeashWindow);
+        Step("rope grounds", UpdateRopeGrounds);
+        Step("sounds", UpdateSounds);
+        Step("leash actors", UpdateLeashActors);
+        Step("phone", UpdatePhone);
+        Step("interaction", () => { if(fightMe.Down) return; if(!UpdateDpsPick() && !UpdateNippleSpot() && !UpdateMinionSpot() && !UpdateLeashSpot() && !UpdateLeashClick() && !UpdateYankClick()) UpdateInteraction(); }, EndGrab);
+        Step("zoom lock", UpdateZoomLock);
+        Step("hand debug", DrawHandDebug);
+        Step("draw skin dots", DrawSkin);
         // (the game's UI hidden: our windows hidden with it - the grabbing on bodies goes on; open again with the UI)
         if(!GameGui.GameUiHidden) windows.Draw();
         devWindows.Draw();
@@ -700,12 +795,16 @@ public sealed partial class Plugin : IDalamudPlugin {
             using(Time("physics")) StepAndApply();
             using(Time("hands")) ApplyHands();
             using(Time("leash")) ApplyLeashes();
+            using(Time("fight")) ApplyFight();
+            using(Time("carry")) ApplyCarry();
+            using(Time("kiss")) ApplyKiss();
+            using(Time("dps")) { ApplyDps(); ApplyDpsProp(); }
             HoldFrozenFacing();
             HoldHeldFacing();
             WatchFingers();
         } catch(Exception ex) {
             Log.Error(ex, "Slappy & Grabby bone update failed; stopping it.");
-            hookProblem = "The bone update failed and was switched off. See /xllog.";
+            hookProblem = "The bone update failed and was switched off - reload the plugin to try again. See /xllog.";
             renderHook?.Disable();
         }
         var result = renderHook!.Original(a1, a2, a3, a4);

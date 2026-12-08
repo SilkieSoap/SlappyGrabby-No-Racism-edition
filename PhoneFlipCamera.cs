@@ -12,7 +12,6 @@ namespace GrabbySlappy;
 // match it, nothing's written (and it says so once).
 public sealed partial class Plugin {
     private int flipCameraHanded;   // 0: not checked yet, 1: right-handed, 2: left-handed, -1: didn't match - off
-    private bool flipCameraSaid;
     private int flipCameraLogged;
 
     // (written where the game builds the camera's view for the frame - the scene camera's "update render", its 5th

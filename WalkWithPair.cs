@@ -3,6 +3,7 @@ using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Dalamud.Hooking;
+using Dalamud.Game.ClientState.Objects.Types;
 using CharacterStruct = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
 using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
@@ -130,6 +131,7 @@ public sealed partial class Plugin {
     private void StopWalkHook() {
         walkHook?.Disable();
         walkHook?.Dispose();
+        EndSelfShown();
         walkHook = null;
     }
 
@@ -139,7 +141,7 @@ public sealed partial class Plugin {
         walkHook!.Original(self, sumLeft, sumForward, sumTurnLeft, haveBackwardOrStrafe, a6, bAdditiveUnk);
         try {
             // (on a pair's leash: you don't move yourself - auto-run / the mouse walk's pass undone too)
-            if(bAdditiveUnk != 0 && leashedByPair) { *sumLeft = preLeft; *sumForward = preForward; *sumTurnLeft = preTurn; return; }
+            if(bAdditiveUnk != 0 && (leashedByPair || carriedLocked)) { *sumLeft = preLeft; *sumForward = preForward; *sumTurnLeft = preTurn; return; }
             if(bAdditiveUnk != 0) {
                 var added = *sumLeft != preLeft || *sumForward != preForward || *sumTurnLeft != preTurn;
                 if(added && (DateTime.UtcNow - additiveSaidAt).TotalSeconds > 2) {
@@ -154,7 +156,7 @@ public sealed partial class Plugin {
                 var addingOn = (DateTime.UtcNow - additiveLastAt).TotalSeconds < 0.5;
                 if(addingOn && !additiveWas) {
                     additiveFrom = DateTime.UtcNow;
-                    ClaimLead();
+                    if(!onPairLeash) ClaimLead();
                     if(followingPair) Log.Warning($"[lead] you started moving (auto-run / mouse: forward {*sumForward - preForward:0.00}) - you take the lead");
                 }
                 additiveWas = addingOn;
@@ -178,18 +180,25 @@ public sealed partial class Plugin {
             var approaching = press is { Approaching: true };
             var userInput = *sumLeft != 0 || *sumForward != 0 || (*sumTurnLeft != 0 && !approaching) || (mouseWalk && !approaching) || autoRunning;
             // on a pair's leash: your keys / stick / auto-run don't move you (they lead - let go of all frees you)
-            if(leashedByPair) {
+            if(leashedByPair || carriedLocked) {
                 if(userInput && !leashedSaid) { leashedSaid = true; Log.Warning("[leash] on a pair's leash - your movement is theirs (let go of all to slip off)"); }
                 *sumLeft = 0; *sumForward = 0; *sumTurnLeft = 0;
                 userInput = false;
             } else leashedSaid = false;
             {
-                if(userInput && !userInputWas) {   // (a press: you take the lead)
+                if(userInput && !userInputWas) {   // (a press: you take the lead - not on a leash)
                     userInputFrom = DateTime.UtcNow;
-                    ClaimLead();
+                    if(!onPairLeash) ClaimLead();
                     if(followingPair) Log.Warning($"[lead] you pressed (forward {*sumForward:0.00} left {*sumLeft:0.00} turn {*sumTurnLeft:0.00}, both mouse buttons {mouseWalk}, auto-run {autoRunning}) - you take the lead");
                 }
                 userInputWas = userInput;
+            }
+            if(userInput) gameFollowStopFrames = 0;   // (you moved yourself: that stopped it anyway)
+            else if(gameFollowStopFrames > 0) {
+                gameFollowStopFrames--;
+                *sumForward = 1f;
+                if(gameFollowStopFrames == 0) Log.Warning("[walk] a step taken - that stops the game's /follow");
+                return;
             }
             if(userInput) {
                 // following a pair, with keys / auto-run held from before they took the lead: let go of - you walk after them
@@ -213,21 +222,23 @@ public sealed partial class Plugin {
             }
             blockedSaid = false;
             if(Objects.LocalPlayer is not { } me) return;
+            var facing = walkFacing;
+            float arriveWithin = 0.15f, leaveBeyond = 0.45f;
             var to = target - me.Position;
             to.Y = 0;
             var distance = to.Length();
             // there (and staying put till it's a bit further again - no stop-start shuffling on the spot)
-            if(distance < 0.15f) walkArrived = true;
-            else if(distance > 0.45f) walkArrived = false;
-            if(walkArrived || distance < 0.15f) {
+            if(distance < arriveWithin) walkArrived = true;
+            else if(distance > leaveBeyond) walkArrived = false;
+            if(walkArrived || distance < arriveWithin) {
                 // standing: only turning (they turn on the spot - you turn with them)
-                if(!float.IsNaN(walkFacing)) {
-                    var stand = WrapPi(walkFacing - me.Rotation);
+                if(!float.IsNaN(facing)) {
+                    var stand = WrapPi(facing - me.Rotation);
                     if(MathF.Abs(stand) > 0.05f) {
                         *sumTurnLeft = Math.Clamp(stand * 3f, -1f, 1f);
                         if((DateTime.UtcNow - facingSaidAt).TotalSeconds > 1) {
                             facingSaidAt = DateTime.UtcNow;
-                            Log.Warning($"[walk] turning on the spot: face {walkFacing * 57.3f:0} now {me.Rotation * 57.3f:0} (turn {*sumTurnLeft:0.00})");
+                            Log.Warning($"[walk] turning on the spot: face {facing * 57.3f:0} now {me.Rotation * 57.3f:0} (turn {*sumTurnLeft:0.00})");
                         }
                     }
                 }
@@ -251,20 +262,20 @@ public sealed partial class Plugin {
             // keeping a facing: the game told it's a backpedal / strafe (it doesn't turn you to run), and turned toward the facing -
             // unless the way to go is well behind that facing and not close: a backpedal / sidestep is slow, and fell further and
             // further behind (they turned round and walked off) - then just turn and go, facing again once caught up
-            var offFacing = float.IsNaN(walkFacing) ? 0 : MathF.Abs(WrapPi(heading - walkFacing));
-            if(!float.IsNaN(walkFacing) && offFacing > 1.75f && distance > 1.2f) {
+            var offFacing = float.IsNaN(facing) ? 0 : MathF.Abs(WrapPi(heading - facing));
+            if(!float.IsNaN(facing) && offFacing > 1.75f && distance > 1.2f) {
                 if((DateTime.UtcNow - facingSaidAt).TotalSeconds > 1) {
                     facingSaidAt = DateTime.UtcNow;
                     Log.Warning($"[walk] {distance:0.0} m to go, {offFacing * 57.3f:0} off the facing - turning to go (not backpedalling)");
                 }
-            } else if(!float.IsNaN(walkFacing)) {
-                var turn = WrapPi(walkFacing - me.Rotation);
+            } else if(!float.IsNaN(facing)) {
+                var turn = WrapPi(facing - me.Rotation);
                 // (first person: you face where the camera looks - it's the camera that's turned instead, below)
                 *sumTurnLeft = FirstPersonCamera() ? 0 : MathF.Abs(turn) > 0.03f ? Math.Clamp(turn * 3f, -1f, 1f) : 0;
                 if(MathF.Cos(relative) < 0.95f) *haveBackwardOrStrafe = 1;
                 if((DateTime.UtcNow - facingSaidAt).TotalSeconds > 1) {
                     facingSaidAt = DateTime.UtcNow;
-                    Log.Warning($"[walk] keep facing: face {walkFacing * 57.3f:0} now {me.Rotation * 57.3f:0} (turn {*sumTurnLeft:0.00}), going {relative * 57.3f:0} off it, " +
+                    Log.Warning($"[walk] keep facing: face {facing * 57.3f:0} now {me.Rotation * 57.3f:0} (turn {*sumTurnLeft:0.00}), going {relative * 57.3f:0} off it, " +
                         $"left {*sumLeft:0.00} forward {*sumForward:0.00} strafe/back {*haveBackwardOrStrafe}");
                 }
             }
@@ -272,7 +283,9 @@ public sealed partial class Plugin {
             if(!steerSaid) { steerSaid = true; Log.Warning($"[walk] steering: {distance:0.0} m to go, left {*sumLeft:0.00} forward {*sumForward:0.00} (legacy {LegacyMovement()})"); }
         } catch(Exception ex) {
             Log.Error(ex, "Walking with a pair failed - off till reloaded.");
+            walkProblem = "Walking with a pair failed and was switched off - reload the plugin to try again. See /xllog.";
             walkTarget = null;
+            leashedByPair = false;
             walkHook?.Disable();
         }
     }
@@ -363,6 +376,7 @@ public sealed partial class Plugin {
 
     private void ForceStandardMovement(bool following) {
         following |= phoneUp;   // (the phone out: standard too - legacy turns you to the camera, the selfie camera with you)
+        following |= FightActive;   // (a fight: standard too - you back off still facing them, instead of turning your back)
         try {
             if(following) {
                 notFollowingSince = default;
@@ -397,16 +411,41 @@ public sealed partial class Plugin {
     }
 
     /// <summary>Every frame: a pair leading you by the hand (and saying where): walk there.</summary>
+    /// <summary>Where the one leading you is by the game (not by what they send): their real character's place - held on
+    /// your screen, where the game would have had them.</summary>
+    private unsafe Vector3? LeaderReallyAt(nint owner) {
+        var real = PairOfCopy(owner) is var r and not 0 ? r : owner;
+        if(real == 0 || !ObjectAlive(real)) return null;
+        lock(heldLock) if(held.TryGetValue(real, out var h)) return h.ServerAt;
+        var at = (Vector3)((GameObjectStruct*)real)->Position;
+        return float.IsFinite(at.X) && float.IsFinite(at.Y) && float.IsFinite(at.Z) ? at : null;
+    }
+
+    private bool VanillaFollowOn => config.VanillaFollow && IsDev();
+    private bool LeashPlaceNowOn => config.LeashPlaceNow && IsDev();
+    private bool statOnLeash, statHoldingHand;
+    private volatile bool carriedLocked;   // (carried by a pair: your keys don't move you - whatever way you'd follow them)
+    private bool carryingStandard;
     private volatile bool leashedByPair;   // (you're on a pair's leash - accepted: they move you, you don't)
+    private volatile bool onPairLeash;     // (on a pair's leash at all - with the game's /follow your keys still work, but don't take the lead)
     private bool leashedSaid;
 
     private unsafe void UpdateWalkWithPair() {
+        SelfShownTick();
+        HoldPoseTick();
+        LateHandsTick();
         {
-            var onLeash = false;
+            // (a leash in free mode: you're on it, but it doesn't move you or take your keys)
+            bool onLeash = false, onAnyLeash = false;
             if(Objects.LocalPlayer is { } leashedMe)
                 foreach(var remote in remotes.Values)
-                    if(remote.Owner != 0) foreach(var line in remote.LeashLines) if(line.Actor == leashedMe.Address) onLeash = true;
-            leashedByPair = onLeash && config.Enabled && !Client.IsGPosing;
+                    if(remote.Owner != 0) foreach(var line in remote.LeashLines) if(line.Actor == leashedMe.Address) { onAnyLeash = true; if(remote.LeashMode != 2) onLeash = true; }
+            if(carriedByOwner != 0) onLeash = true;
+            carriedLocked = carriedByOwner != 0 && config.Enabled && !Client.IsGPosing && !NoFollowHere;   // (carried: moved by the one carrying you, like on a leash - Carry.cs)
+            if(onAnyLeash && !statOnLeash) Count(ref config.StatTimesLeashed);
+            statOnLeash = onAnyLeash;
+            leashedByPair = onLeash && config.Enabled && !Client.IsGPosing && !VanillaFollowOn && !NoFollowHere;
+            onPairLeash = onLeash && config.Enabled && !Client.IsGPosing && !NoFollowHere;
         }
         // holding someone's hand: you slow-walk (your walk toggle on - put back as it was once you let go)
         var holdingHand = false;
@@ -415,22 +454,31 @@ public sealed partial class Plugin {
                 if(h is { Releasing: false } && ZoneDef.All[h.Zone].Kind == ZoneKind.Hand && h.Actor != holder.Address) holdingHand = true;
         if(Objects.LocalPlayer is { } heldBy)
             foreach(var remote in remotes.Values) if(HoldsMyHand(remote, heldBy.Address)) holdingHand = true;
+        if(holdingHand && !statHoldingHand) Count(ref config.StatHandsHeld);
+        statHoldingHand = holdingHand;
+        SaveStats();
         if(holdHandsDown) holdingHand = true;   // (the hold hands key held: slow-walking at once)
         FreeCamOffWhileHoldingHands(holdingHand);
         // (a player on your leash: slow-walking too, like holding a hand - only minions / NPCs on it: you can run)
         var leashing = false;
-        foreach(var line in leashLines) if(ObjectAlive(line.Actor) && IsPlayer(line.Actor)) { leashing = true; break; }
-        LeaderWalkToggle((holdingHand || leashing) && config.WalkWhenHolding && !followingPair);   // (following: their walk / a catch-up run)
+        if(!LeashFree) foreach(var line in leashLines) if(ObjectAlive(line.Actor) && IsPlayer(line.Actor)) { leashing = true; break; }   // (free mode: no slow walk)
+        // (carrying someone: slow-walking too - and on standard movement, like the one being led; Carry.cs)
+        var carrying = CarryingNow;
+        carryingStandard = carrying;
+        LeaderWalkToggle((holdingHand || leashing || carrying) && config.WalkWhenHolding && !followingPair);   // (following: their walk / a catch-up run)
         walkTarget = null;
         walkFacing = float.NaN;
         // (not walking anywhere any more: no hop waiting)
         if((DateTime.UtcNow - lastSteeredAt).TotalSeconds > 0.5) { softJump = false; softJumpAt = null; }
+        // (a duty / PvP: nothing walks you anywhere)
+        if(NoFollowHere) { WalkWhy("in a duty / PvP - nobody leads you here"); return; }
         if(UpdateClickMove()) { StuckJump(true); return; }
         if(UpdateGrabApproach()) return;
         if(!config.WalkWithPair || walkHook == null || Client.IsGPosing || SelfRiding() || Objects.LocalPlayer is not { } self) {
             WalkWhy(!config.WalkWithPair ? "off in settings" : walkHook == null ? "no movement hook" : "gpose / riding / not logged in");
             return;
         }
+        PutTargetBack();
         var why = "no pair is leading you";
         // (just let go of everything: walking with nobody for a moment, till their hands have let go too)
         var lettingGo = DateTime.UtcNow < letGoUntil;
@@ -454,41 +502,75 @@ public sealed partial class Plugin {
             // (too far for a hand to be held: not this)
             // (fallen behind - a backpedal, a strafe, a wall: still following, running to catch up; only really far is it off -
             // the leader lets go of one stuck that far anyway)
+            if(LeaderReallyAt(remote.Owner) is { } leaderAt && Vector3.Distance(leaderAt, lead.Spot) > 12) { why = "their spot for you is far from where they are"; continue; }
             if(Vector3.Distance(self.Position, lead.Spot) > 20) { why = $"their spot for you is {Vector3.Distance(self.Position, lead.Spot):0.0} m away (over 20)"; continue; }
             WalkWhy("walking with them");
+            // ("Delayed random following": what they sent a moment ago - all of it - FollowNatural.cs)
+            if(FollowLateOn) lead = LateLead(remote.Owner, lead);
             if(!followingPair || remote.ClaimAt > followingSince) followingSince = remote.ClaimAt == default ? DateTime.UtcNow : remote.ClaimAt;
             followingPair = true;
             followedOwner = remote.Owner;
             ForceStandardMovement(true);
             // the one leading you: a copy of them walking with you, placed as they see themselves against you (smooth -
             // no network steps); standing (holding your hand in an emote, say) or copies off: the real one, nudged
-            if((config.PairCopies || config.RealPairs) && lead.Led) { ShowLeader(0, null, default); LeaderCopy(remote.Owner, lead, self.Position); }
-            else { EndLeaderCopy(); ShowLeader(remote.Owner, lead, self.Position); }
+            // (the game's /follow: their real character must stay where the server has them - it's what /follow walks to -
+            // so never held / swapped for a copy then; only drawn beside you)
+            // ("Stay in their hand on my screen": you're drawn at your spot beside them - and they against that - FollowDrawn.cs)
+            var shownAt = self.Position;
+            if((config.PairCopies || config.RealPairs) && lead.Led && !VanillaFollowOn) { ShowLeader(0, null, default); LeaderCopy(remote.Owner, lead, shownAt); }
+            else { EndLeaderCopy(); ShowLeader(remote.Owner, lead, shownAt); }
             // a walk with them - a run only to catch up: from 3 m behind till back within 1.5 m
             var behind = FlatDistance(lead.Spot, self.Position);
             if(behind > 3f) catchingUp = true; else if(behind < 1.5f) catchingUp = false;
             MatchWalkToggle(!catchingUp);
+            // your own choice: the game's /follow walks you after them - nothing steered here
+            if(VanillaFollowOn) {
+                WalkWhy("following them with the game's /follow");
+                FollowWithGame(remote.Owner, lead, self);
+                if(lead.Jumping && !leadWasJumping) Jump("your pair jumped - jumping with them");
+                leadWasJumping = lead.Jumping;
+                if(!walkSaid) { walkSaid = true; CloneSay("following the pair who leads you (the game's /follow)"); }
+                return;
+            }
+            StopGameFollow("walking with them the plugin's way now");
             // a little ahead of where they want you, by how they move (what's sent is a moment old)
             walkTarget = FollowTrail(lead, self.Position);
             walkTargetWalking = lead.Walking;
             // face the way they do (face to face: them) - strafing / backpedalling along, not turning to run
-            if(config.MatchFacing && !float.IsNaN(lead.Facing)) walkFacing = WrapPi(lead.Facing + (lead.FaceToFace ? MathF.PI : 0));
+            var leadFacing = lead.Facing;
+            if(config.MatchFacing && !float.IsNaN(leadFacing)) walkFacing = WrapPi(leadFacing + (lead.FaceToFace ? MathF.PI : 0));
             // they turn on the spot: you turn with them, by as much (however you faced against them, you still do)
-            if(lead.Turning && !lead.Moving && !float.IsNaN(lead.Facing)) {
-                turnOffset ??= WrapPi(self.Rotation - lead.Facing);
-                walkFacing = WrapPi(lead.Facing + turnOffset.Value);
+            if(lead.Turning && !lead.Moving && !float.IsNaN(leadFacing)) {
+                turnOffset ??= WrapPi(self.Rotation - leadFacing);
+                walkFacing = WrapPi(leadFacing + turnOffset.Value);
             } else turnOffset = null;
             // they jumped: you jump too (the game's own Jump - as if you'd pressed it)
             if(lead.Jumping && !leadWasJumping) Jump("your pair jumped - jumping with them");
             leadWasJumping = lead.Jumping;
             StuckJump(false);
+            SettleRemember(remote.Owner, lead, walkFacing, !catchingUp);
             if(!walkSaid) { walkSaid = true; CloneSay("walking with the pair who leads you by the hand"); }
+            return;
+        }
+        // let go of: not stopped dead wherever you'd got to - on to your place beside them, facing as they do (FollowNatural.cs)
+        if(SettleStep(self.Position, self.Rotation, followingPair)) {
+            followingPair = false;
+            followedOwner = 0;
+            StopGameFollow(why);
+            leadWasJumping = false;
+            turnOffset = null;
+            pairTrail.Clear();
+            WalkWhy("let go of - stepping to your place beside them");
+            ShowLeader(0, null, default);
+            EndLeaderCopy();
+            MatchWalkToggle(settleWalk);
             return;
         }
         walkSaid = false;
         followingPair = false;
         followedOwner = 0;
-        ForceStandardMovement(false);
+        StopGameFollow(why);
+        ForceStandardMovement(carryingStandard);   // (carrying: standard movement for the while - legacy put back after)
         leadWasJumping = false;
         turnOffset = null;
         pairTrail.Clear();
@@ -496,7 +578,67 @@ public sealed partial class Plugin {
         ShowLeader(0, null, default);
         EndLeaderCopy();
         // (not following: holding hands, it's the walk from above; else yours back)
-        if(!((holdingHand || leashing) && config.WalkWhenHolding)) MatchWalkToggle(null);
+        if(!((holdingHand || leashing || carrying) && config.WalkWhenHolding)) MatchWalkToggle(null);
+    }
+
+    // ---- the game's own /follow (your choice in settings): started once they walk off, again if it's dropped (you moved
+    // yourself on a leash, a corner it gave up at); stopped by one frame of a step when nobody leads you any more
+    private nint gameFollowing;
+    private DateTime gameFollowAskedAt, gameFollowStillSince;
+    private Vector3 gameFollowStillAt;
+    private volatile int gameFollowStopFrames;
+    private (IGameObject? Was, nint Leader, DateTime At)? gameFollowTargetBack;
+
+    private unsafe void FollowWithGame(nint leader, LeadInfo lead, IGameObject self) {
+        var now = DateTime.UtcNow;
+        var them = (GameObjectStruct*)leader;
+        var off = FlatDistance((Vector3)them->Position, self.Position);
+        if(Vector3.Distance(self.Position, gameFollowStillAt) > 0.3f) { gameFollowStillAt = self.Position; gameFollowStillSince = now; }
+        // (you pressing a key just now: a moment before starting it again - on a leash; hand in hand that's you leading)
+        var youMoved = (now - userMovedAt).TotalSeconds < 1;
+        if(gameFollowing != leader) {
+            // (standing hand in hand: nothing yet - once they walk off)
+            if(!(lead.Moving || off > 2.5f) || youMoved) return;
+            AskGameFollow(leader, "they walk off");
+            return;
+        }
+        // following, but you've stood still while they're off a way: the game's follow dropped - again (not too often)
+        var still = (now - gameFollowStillSince).TotalSeconds > 1.5;
+        if(still && off > 3f && !youMoved && (now - gameFollowAskedAt).TotalSeconds > 3) AskGameFollow(leader, $"it dropped ({off:0.0} m off, you stood still)");
+    }
+
+    private void AskGameFollow(nint leader, string why) {
+        IGameObject? them = null;
+        foreach(var obj in Objects) if(obj.Address == leader) { them = obj; break; }
+        if(them == null) return;
+        // (/follow follows the target: theirs for a moment, yours back after - unless you've picked another since)
+        var was = Targets.Target;
+        if(gameFollowTargetBack == null) gameFollowTargetBack = (was, leader, DateTime.UtcNow);
+        Targets.Target = them;
+        GameCommand("/follow");
+        gameFollowing = leader;
+        gameFollowAskedAt = DateTime.UtcNow;
+        gameFollowStillSince = DateTime.UtcNow;
+        gameFollowStopFrames = 0;
+        Log.Warning($"[walk] /follow - {why}");
+    }
+
+    private void StopGameFollow(string why) {
+        PutTargetBack();
+        if(gameFollowing == 0) return;
+        gameFollowing = 0;
+        // (your keys stopped it already: nothing more)
+        if((DateTime.UtcNow - userMovedAt).TotalSeconds < 0.5) { Log.Warning($"[walk] /follow over ({why}) - you moved yourself"); return; }
+        gameFollowStopFrames = 1;
+        Log.Warning($"[walk] /follow over ({why}) - a step stops it");
+    }
+
+    /// <summary>(Every frame) The target /follow took: yours back a moment later.</summary>
+    private void PutTargetBack() {
+        if(gameFollowTargetBack is not { } back || (DateTime.UtcNow - back.At).TotalSeconds < 0.3) return;
+        gameFollowTargetBack = null;
+        if(Targets.Target?.Address != back.Leader) return;   // (you've picked something else since: yours)
+        Targets.Target = back.Was is { } was && ObjectAlive(was.Address) ? was : null;
     }
 
     // ---- your screen, being led: the one leading you shown where they see themselves against you (their screen
@@ -529,7 +671,8 @@ public sealed partial class Plugin {
         // where they'd stand against you, as they see it
         // (drawn next frame: where you and they will be by then - or they jitter by a frame's step)
         var wanted = (me + meDelta) + (lead.Leader - lead.Spot) - (real + realDelta);
-        if(wanted.Length() > 3f) wanted = Vector3.Zero;   // (far off: something's wrong - show them where they are)
+        if(wanted.Length() > (FollowLateOn ? 15f : 3f)) wanted = Vector3.Zero;   // (following late: they're that much ahead by now)
+        // (far off: something's wrong - show them where they are)
         leaderWanted = Vector3.Lerp(leaderWanted, wanted, 1 - MathF.Exp(-dt * 25));
         if(!float.IsNaN(lead.Facing)) obj->SetRotation(lead.Facing);
         // which way an offset comes out (as for the ones you lead: plain world directions, or turned with their facing)
@@ -751,7 +894,7 @@ public sealed partial class Plugin {
 
     /// <summary>The click-to-move test: true while it's walking you somewhere.</summary>
     private bool UpdateClickMove() {
-        if(!config.ClickMoveTest || walkHook == null || Objects.LocalPlayer is not { } me) { clickQueue.Clear(); return false; }
+        if(!config.ClickMoveTest || !IsDev() || walkHook == null || Objects.LocalPlayer is not { } me) { clickQueue.Clear(); return false; }
         var io = Dalamud.Bindings.ImGui.ImGui.GetIO();
         // (the game keeps clicks on the world to itself - ImGui never hears them: asked of Windows instead, for the game's window)
         var down = (GetAsyncKeyState(0x01) & 0x8000) != 0;
@@ -834,11 +977,17 @@ public sealed partial class Plugin {
     }
 
     /// <summary>The pair's trail: the spots they want you at, in order - walked through so turns aren't cut across.</summary>
+    // (carried: always, at a second - Carry.cs)
+    private bool FollowLateOn => carriedByOwner != 0 || (config.DelayedFollowing && !onPairLeash && !leashedByPair);
+
     private Vector3 FollowTrail(LeadInfo lead, Vector3 me) {
+        void Add(Vector3 spot) {
+            if(pairTrail.Count == 0 || FlatDistance(pairTrail[^1], spot) > 0.3f) pairTrail.Add(spot);
+            if(pairTrail.Count > 60) pairTrail.RemoveAt(0);
+        }
         if(lead.At != trailAt) {
             trailAt = lead.At;
-            if(pairTrail.Count == 0 || FlatDistance(pairTrail[^1], lead.Spot) > 0.3f) pairTrail.Add(lead.Spot);
-            if(pairTrail.Count > 60) pairTrail.RemoveAt(0);
+            Add(lead.Spot);
         }
         // passed / reached: gone - and one further along already as close: a shortcut, everything before it goes
         for(var i = pairTrail.Count - 1; i >= 0; i--)
@@ -921,9 +1070,9 @@ public sealed partial class Plugin {
                 Jumping = Int(e, "j", 0) == 1, Facing = Num(e, "r", float.NaN), FaceToFace = Int(e, "f", 0) == 1,
                 Turning = Int(e, "t", 0) == 1, Moving = Int(e, "mv", 1) == 1, Led = Int(e, "ld", 1) == 1, Anim = (ushort)Math.Clamp(Int(e, "a", 0), 0, ushort.MaxValue), At = DateTime.UtcNow,
                 Calling = Int(e, "c", 0) == 1, To = to };
-            if(!float.IsFinite(lead.Facing)) lead.Facing = float.NaN;
+            if(!float.IsFinite(lead.Facing) || MathF.Abs(lead.Facing) > 7f) lead.Facing = float.NaN;   // (a facing: within a turn - or not taken)
             lead.DrawnFacing = Num(e, "dr", float.NaN);
-            if(!float.IsFinite(lead.DrawnFacing)) lead.DrawnFacing = float.NaN;
+            if(!float.IsFinite(lead.DrawnFacing) || MathF.Abs(lead.DrawnFacing) > 7f) lead.DrawnFacing = float.NaN;
             if(e.TryGetProperty("m", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.Array && m.GetArrayLength() == 3) {
                 if(Vec(m, 0, 3) is { } at && Vector3.Distance(at, lead.Spot) < 4) lead.Leader = at;
             }

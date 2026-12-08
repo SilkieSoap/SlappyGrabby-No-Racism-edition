@@ -59,13 +59,16 @@ public sealed partial class Plugin {
 
     /// <summary>You lead this pair (you pressed last - or nobody has and you're the one holding their hand).</summary>
     private bool ILead(RemotePlayer remote) {
+        // (carrying: the one who carries leads - Carry.cs)
+        if(ICarry(remote)) return true;
+        if(CarriesMe(remote)) return false;
         // (a leash: the one holding it leads)
         if(remote.Owner != 0 && MyLeashOn(remote.Owner)) return true;
         if(remote.Owner != 0 && LeashedBy(remote.Owner)) return false;
         // a chain (three or more hand in hand): one walking after someone else leads the rest of the line - whoever
         // pressed last among those two doesn't matter (else the middle one was "led" both ways, and the end of the
         // line stood still)
-        var me = Objects.LocalPlayer is { } self ? CharacterIdent(self.Name.TextValue, self.HomeWorld.RowId) : string.Empty;
+        var me = MyIdent();
         var theyFollowOther = remote.Follows.Length > 0 && remote.Follows != me;
         var iFollowOther = followingPair && followedOwner != 0 && RemoteFor(followedOwner) != remote;
         if(iFollowOther && !theyFollowOther) return true;

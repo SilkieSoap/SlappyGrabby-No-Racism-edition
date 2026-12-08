@@ -14,6 +14,13 @@ public sealed partial class Plugin {
             this.plugin = plugin;
             // (as big as what's in it - no empty space under it)
             Flags = ImGuiWindowFlags.AlwaysAutoResize;
+            // (the cog in the title bar: undress and sound settings)
+            TitleBarButtons.Add(new TitleBarButton {
+                Icon = Dalamud.Interface.FontAwesomeIcon.Cog,
+                IconOffset = new Vector2(2, 1),
+                Click = _ => plugin.optionsWindow.Toggle(),
+                ShowTooltip = () => ImGui.SetTooltip("Settings: undress, sound"),
+            });
         }
 
         public override void Draw() {
@@ -59,32 +66,16 @@ public sealed partial class Plugin {
             ImGui.Separator();
             ImGui.Spacing();
             changed |= ImGui.Checkbox("On", ref config.Enabled);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Grabbing, slapping, hand holding and pairs' hands on you.\nOff: none of those - sync, your own leash and the phone still work.\nNever in combat or PvP.");
             ImGui.SameLine(0, 16 * Scale);
             changed |= ImGui.Checkbox("In GPose", ref config.InGpose);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Grabbing and slapping in GPose too.");
             ImGui.SameLine(0, 16 * Scale);
             changed |= ImGui.Checkbox("In Duty", ref config.InDuty);
-
-            Section("Sounds");
-            changed |= ImGui.Checkbox("Sounds##snd", ref config.Sounds);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Slaps, the leash's chain rattles, clicks and pops.");
-            ImGui.SameLine(0, 16 * Scale);
-            var slidersX = ImGui.GetCursorPosX();   // (the distance one under it, lined up)
-            ImGui.SetNextItemWidth(200 * Scale);
-            if(!config.Sounds) ImGui.BeginDisabled();
-            var percent = (int)MathF.Round(config.SoundVolume * 100);
-            if(ImGui.SliderInt("Volume##snd", ref percent, 0, 200, "%d%%")) { config.SoundVolume = percent / 100f; changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("On top of the game's own sound effects volume.");
-            ImGui.SetCursorPosX(slidersX);
-            ImGui.SetNextItemWidth(200 * Scale);
-            var meters = (int)MathF.Round(config.SoundDistance);
-            if(ImGui.SliderInt("Distance##snd", ref meters, 5, 35, "%d m")) { config.SoundDistance = meters; changed = true; }
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("How far from your camera sounds can still be heard. They fade out on the way, full loudness within the nearest tenth.");
-            ImGui.SetCursorPosX(slidersX);
-            changed |= ImGui.Checkbox("Mute while tabbed out##snd", ref config.SoundsMutedTabbedOut);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("No sounds while the game isn't the window in front.");
-            if(!config.Sounds) ImGui.EndDisabled();
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Grabbing and slapping in duties too (never in combat).\nBeing led by the hand or on a leash never works in a duty or PvP.");
 
             Section("Keys");
+            changed |= plugin.DrawKeyConditions(Scale);
             if(ImGui.BeginTable("##keys", 4, ImGuiTableFlags.SizingFixedFit)) {
                 ImGui.TableSetupColumn("what", ImGuiTableColumnFlags.WidthFixed, KeyLabelWidth);
                 ImGui.TableSetupColumn("key", ImGuiTableColumnFlags.WidthFixed, 170 * Scale);
@@ -94,16 +85,28 @@ public sealed partial class Plugin {
                 // (the mouse buttons: which hand - fixed, shown greyed out)
                 MouseRow("Left Hand (Grab/Slap)", "Left Click");
                 MouseRow("Right Hand (Grab/Slap)", "Right Click");
-                changed |= KeyRow(1, "Grab / slap", ref config.Key, false, false, ref none);
-                changed |= KeyRow(2, "Group grab", ref config.GroupKey, false, false, ref none);
-                changed |= KeyRow(3, "Hand lock", ref config.HandLockKey, true, false, ref none);
-                changed |= KeyRow(4, "Up / down mirror", ref config.UpDownMirrorKey, true, false, ref none);
-                changed |= KeyRow(5, "Hold hands", ref config.HoldHandsKey, true, true, ref config.HoldHandsToggle);
-                changed |= KeyRow(6, "Let go of all", ref config.LetGoKey, true, false, ref none);
+                changed |= KeyRow(1, "Grab / slap", ref config.Key, false, false, ref none, "Hold it and click a body: a quick click slaps, holding grabs and pulls.\nHolding: middle mouse slides the hand, the wheel turns your elbow.");
+                changed |= KeyRow(2, "Group grab", ref config.GroupKey, false, false, ref none, "Hold it instead of the grab key: both sides at once (both cheeks, both breasts).");
+                changed |= KeyRow(3, "Hand lock", ref config.HandLockKey, true, false, ref none, "Press: your hands keep holding after you let go of the mouse.\nPress again: the grabs let go (hand holding and leashes stay - \"Let go of all\" ends those).");
+                changed |= KeyRow(8, "Kiss", ref config.KissKey, true, false, ref none, "Hold it and hold the left mouse button on someone's skin: your lips go there (on their mouth: a kiss on the lips).\nThe middle button slides them; the hand lock keeps them there. Kissing mode on or not.");
+                changed |= KeyRow(9, "Crouch", ref config.CrouchKey, true, false, ref none, "Hold it and turn the mouse wheel: down you go, a notch at a time - and back up.");
+                changed |= KeyRow(4, "Up / down mirror", ref config.UpDownMirrorKey, true, false, ref none, "Group grabs move one side up and the other down.");
+                changed |= KeyRow(5, "Hold hands", ref config.HoldHandsKey, true, true, ref config.HoldHandsToggle, "Hold hands with your target, or the nearest pair who allows it, within 5 m.\nCarrying a leash: clips it on them instead.");
+                changed |= KeyRow(7, "Undress", ref config.UndressKey, true, false, ref none, "With a hand on someone: what they wear where your last-placed hand is comes off\n(head, top, gloves, legs, shoes) - through Glamourer; what it becomes is in the cog's Undress tab. A pair is asked first, and it's their game that does it.\nYourself: at once. /slappylala redress puts everything back.");
+                changed |= KeyRow(6, "Let go of all", ref config.LetGoKey, true, false, ref none, "Everything lets go: your hands, your leashes (back in your hands), walking with anyone -\nand you slip off a pair's leash. Also: /slappylala stop");
                 ImGui.EndTable();
             }
-            changed |= ImGui.Checkbox("Walk over to grab someone out of reach", ref config.GrabApproach);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Grabbing someone too far for your hands (button held): you walk over to them and your hand takes hold.\nAny movement key of yours stops it.");
+
+            if(ImGui.CollapsingHeader("Stats##stats")) {
+                ImGui.TextUnformatted($"Slaps given: {config.StatSlapsGiven}    Slaps taken: {config.StatSlapsTaken}");
+                ImGui.TextUnformatted($"Hands held: {config.StatHandsHeld}");
+                ImGui.TextUnformatted($"Leashes clipped on: {config.StatLeashesClipped}    Times leashed: {config.StatTimesLeashed}");
+                ImGui.TextDisabled("Counted on your own game only - never sent anywhere.");
+                if(ImGui.SmallButton("Reset##stats")) {
+                    config.StatSlapsGiven = config.StatSlapsTaken = config.StatHandsHeld = config.StatLeashesClipped = config.StatTimesLeashed = 0;
+                    changed = true;
+                }
+            }
 
             Section("Sync");
             changed |= plugin.DrawSyncSettings();
@@ -113,14 +116,18 @@ public sealed partial class Plugin {
             ImGui.Spacing();
             // (the leash - same as /slappylala leash: a leash in your hands, to clip on someone)
             if(ImGui.Button("Leash", new Vector2(80 * Scale, 0))) plugin.LeashCommand(null);
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappylala leash: pick a leash and take it in your hands, then Ctrl + click someone to clip it on.");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappylala leash: pick a leash and take it in your hands, then hold Ctrl or Alt and click someone close to you to clip it on.");
+            ImGui.SameLine();
+            // (carrying - same as /slappylala carry)
+            if(ImGui.Button("Carry", new Vector2(80 * Scale, 0))) plugin.CarryCommand();
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappylala carry: pick up your target (stand right by them) - a pair, who's asked first, or an NPC. Up to four at once.\nOn someone you carry: puts them down. Nobody targeted: the list of who you carry (a name clicked: another way of carrying them).\nCarried yourself: it gets you down.");
             ImGui.SameLine();
             // (the selfie phone - same as /slappylala phone)
             if(ImGui.Button("Phone", new Vector2(80 * Scale, 0))) plugin.PhoneCommand();
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as /slappylala phone: a phone in your hand - selfies, the back camera, or watch yourself hold it. Very unfinished!");
             ImGui.SameLine();
             if(ImGui.Button("Let go of all", new Vector2(100 * Scale, 0))) plugin.LetGoOfEverything("settings button");
-            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as the let go of all key: every hand lets go, leashes come off, nobody walks with you.");
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip("Same as the let go of all key (and /slappylala stop): every hand lets go, your leashes come back into your hands,\nnobody walks with you - and you slip off a pair's leash.");
             if(plugin.IsDev()) {
                 ImGui.SameLine();
                 if(ImGui.Button("Dev", new Vector2(80 * Scale, 0))) plugin.devWindow.Toggle();
@@ -134,7 +141,8 @@ public sealed partial class Plugin {
                 var right = left + layout - width;
                 ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX() + 12 * Scale, right));
                 ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(new Vector4(0.5f, 1f, 0.5f, 1f), online);
+                ImGui.TextColored(online.EndsWith("online", StringComparison.Ordinal) ? new Vector4(0.5f, 1f, 0.5f, 1f) : new Vector4(1f, 0.8f, 0.4f, 1f), online);
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("People connected to the sync server right now.");
             }
 
             if(changed) plugin.Save();
@@ -153,9 +161,8 @@ public sealed partial class Plugin {
             var width = 0f;
             // the top line: General, EARLY BETA, Discord
             width = MathF.Max(width, Text("General") + Text("EARLY BETA") + Button("Discord") + 48 * Scale);
-            // the General / Sounds rows
+            // the General row
             width = MathF.Max(width, ImGui.GetFrameHeight() * 3 + Text("On") + Text("In GPose") + Text("In Duty") + style.ItemInnerSpacing.X * 3 + 32 * Scale);
-            width = MathF.Max(width, ImGui.GetFrameHeight() + Text("Sounds") + 16 * Scale + 200 * Scale + Text("Volume") + style.ItemSpacing.X * 3);
             // the keys table
             width = MathF.Max(width, KeyLabelWidth + (170 + 60) * Scale + Button("Clear") + style.CellPadding.X * 8);
             // sync: its rows and the pairs table
@@ -191,20 +198,22 @@ public sealed partial class Plugin {
             ImGui.TableNextColumn();
         }
 
-        private bool KeyRow(int which, string label, ref int key, bool clearable, bool hasMode, ref bool toggle) {
+        private bool KeyRow(int which, string label, ref int key, bool clearable, bool hasMode, ref bool toggle, string tip) {
             var changed = false;
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(label);
+            if(ImGui.IsItemHovered()) ImGui.SetTooltip(tip);
             ImGui.TableNextColumn();
             var capturing = plugin.CapturingKey == which;
-            var shown = capturing ? (capturingSoFar != 0 ? Plugin.ComboLabel(capturingSoFar) + " + ..." : "Press keys... (Esc)") : Plugin.ComboLabel(key);
+            var shown = capturing ? (capturingSoFar != 0 ? Plugin.ComboLabel(capturingSoFar) + " + ..." : "Press keys... (Esc: cancel)") : Plugin.ComboLabel(key);
             if(ImGui.Button(shown + $"###Key{which}", new Vector2(-1, 0)))
                 plugin.CapturingKey = capturing ? 0 : which;
             ImGui.TableNextColumn();
             // held down only while held, or pressed once on / once off
             if(hasMode && ImGui.Button((toggle ? "Toggle" : "Hold") + $"###Mode{which}", new Vector2(-1, 0))) { toggle = !toggle; changed = true; }
+            if(hasMode && ImGui.IsItemHovered()) ImGui.SetTooltip("Hold: on while the key's held. Toggle: press once on, once off. Click to switch.");
             ImGui.TableNextColumn();
             if(clearable && key != 0 && ImGui.SmallButton($"Clear##clear{which}")) { key = 0; changed = true; }
             return changed;
@@ -223,6 +232,9 @@ public sealed partial class Plugin {
             else if(which == 4) config.UpDownMirrorKey = combo;
             else if(which == 5) config.HoldHandsKey = combo;
             else if(which == 6) config.LetGoKey = combo;
+            else if(which == 7) config.UndressKey = combo;
+            else if(which == 8) config.KissKey = combo;
+            else if(which == 9) config.CrouchKey = combo;
             else config.Key = combo;
             plugin.Save();
         }

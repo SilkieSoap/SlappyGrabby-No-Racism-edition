@@ -463,6 +463,13 @@ public sealed partial class Plugin {
             if(ImGui.Combo("Where##testclone", ref plugin.TestCloneSpot, TestCloneSpots, TestCloneSpots.Length)) plugin.PlaceTestClone();
             ImGui.SetNextItemWidth(Width);
             if(ImGui.SliderFloat("How far (m)##testclone", ref plugin.TestCloneDistance, 0.2f, 3f, "%.2f")) plugin.PlaceTestClone();
+            if(plugin.testClone != 0) {
+                if(!plugin.fightDummyOn) { if(ImGui.Button("Fight the copy##testclone")) plugin.FightDummyStart(); }
+                else if(ImGui.Button("Stop the fight##testclone")) plugin.FightCommand("leave");
+                ImGui.SameLine();
+                ImGui.Checkbox("It hits back##testclone", ref plugin.FightDummyHitsBack);
+                if(ImGui.IsItemHovered()) ImGui.SetTooltip("The copy swings at you now and then (and blocks) - so being hit, staggered and knocked out can be tried.\nAlso: /slappylala fight with the copy targeted.");
+            }
             if(plugin.testCloneNote.Length > 0) ImGui.TextDisabled(plugin.testCloneNote);
             return changed;
         }
@@ -631,7 +638,7 @@ public sealed partial class Plugin {
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("The thumb bent on in over the fingers (negative: further out).");
             ImGui.Spacing();
             ImGui.SetNextItemWidth(Width);
-            changed |= ImGui.SliderFloat("Keeps off the body", ref config.LeashClearance, 0f, 0.35f, "%.3f m");
+            changed |= ImGui.SliderFloat("Keeps off the body", ref config.LeashClearance, 0f, 0.5f, "%.3f m");
             ImGui.SetNextItemWidth(Width);
             changed |= ImGui.SliderFloat("Clip forward", ref config.LeashClipForward, -0.05f, 0.2f, "%.3f m");
             ImGui.SetNextItemWidth(Width);
@@ -690,6 +697,8 @@ public sealed partial class Plugin {
             changed |= ImGui.RadioButton("Pulled behind", ref config.LeashMode, 0);
             ImGui.SameLine();
             changed |= ImGui.RadioButton("Walked in front", ref config.LeashMode, 1);
+            ImGui.SameLine();
+            changed |= ImGui.RadioButton("Free Mode", ref config.LeashMode, 2);
             if(ImGui.IsItemHovered()) ImGui.SetTooltip("/slappylala cpose switches between these. Each mode has its own spots - the ones below are the mode picked here.");
             var front = config.LeashMode == 1;
             var angles = front ? config.LeashFrontAngle : config.LeashSpotAngle;

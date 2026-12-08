@@ -14,11 +14,31 @@ public sealed partial class Plugin {
     private bool holdHandsDown;          // the key held now
     private nint holdHandsWith;          // who (the real one)
     private bool holdHandsSaid;
+    private bool holdHandsCommand;   // (/slappylala hold: like the key on toggle - on till /slappylala hold again, or let go of all)
+
+    /// <summary>/slappylala hold: hold hands with your target (or the nearest pair who allows it) - again: let go.</summary>
+    private void HoldCommand() {
+        if(SelfLalafell) return;
+        holdHandsCommand = !holdHandsCommand;
+        if(!holdHandsCommand) Chat.Print("[Slappy & Grabby] hands let go.");
+    }
+
+    /// <summary>/slappylala yank: a yank on your target's leash - or, no target on one, the first one on your leash.</summary>
+    private void YankCommand() {
+        if(Objects.LocalPlayer is not { } self) return;
+        if(leashLines.Count == 0) { Chat.Print("[Slappy & Grabby] nobody's on your leash."); return; }
+        var who = leashLines[0].Actor;
+        if(Targets.Target is { } target) {
+            var real = PairOfCopy(target.Address) is var r and not 0 ? r : target.Address;
+            if(LeashLineOf(real) != null) who = real;
+        }
+        TriggerYank(self.Address, who);
+    }
     private float holdHandsLostFor;   // (on toggle: how long there's been nobody to hold hands with)
 
     private unsafe void UpdateHoldHandsKey() {
-        var on = KeyOn(holdHandsMode, config.HoldHandsKey, config.HoldHandsToggle);
-        var down = config.Enabled && !Client.IsGPosing && on;
+        var on = KeyOn(holdHandsMode, config.HoldHandsKey, config.HoldHandsToggle) || holdHandsCommand;
+        var down = config.Enabled && !Client.IsGPosing && on && !SelfLalafell;
         if(!down) {
             if(holdHandsDown && holdHandsWith != 0) {
                 if(leashReachTo == holdHandsWith && !leashReachClipped) leashReachTo = 0;   // (let go mid-reach: not clipped on)
@@ -35,7 +55,9 @@ public sealed partial class Plugin {
         if(!holdHandsDown) {
             var pick = PickHoldHands(self);
             // (on toggle, with nobody in range: it doesn't go on at all)
-            if(pick == 0 && config.HoldHandsToggle) {
+            if(pick == 0 && (config.HoldHandsToggle || holdHandsCommand)) {
+                if(holdHandsCommand) Chat.Print("[Slappy & Grabby] nobody to hold hands with in 5 m (your target, or a pair who allows it).");
+                holdHandsCommand = false;
                 holdHandsMode.On = false;
                 Log.Warning("[hold hands] toggle: nobody to hold hands with in 5 m - stays off");
                 return;
@@ -54,7 +76,8 @@ public sealed partial class Plugin {
         var lost = holdHandsWith == 0 || !ObjectAlive(holdHandsWith) ||
             (!IHoldHandOf(holdHandsWith) && Horizontal((Vector3)((GameObjectStruct*)holdHandsWith)->Position - self.Position).Length() > HoldHandsRange + 1);
         holdHandsLostFor = lost ? holdHandsLostFor + Math.Clamp(Dalamud.Bindings.ImGui.ImGui.GetIO().DeltaTime, 0, 0.1f) : 0;
-        if(config.HoldHandsToggle && holdHandsLostFor > 5) {
+        if((config.HoldHandsToggle || holdHandsCommand) && holdHandsLostFor > 5) {
+            holdHandsCommand = false;
             holdHandsMode.On = false;
             Log.Warning("[hold hands] toggle: nobody to hold hands with for 5 s - off");
             return;
@@ -93,7 +116,7 @@ public sealed partial class Plugin {
             var real = PairOfCopy(target.Address) is var r and not 0 ? r : target.Address;
             if(leashCarry && MyLeashOn(real)) goto others;   // (on a leash already: the next one nearest gets the spare)
             var near = Vector3.Distance(target.Position, self.Position) <= HoldHandsRange;
-            if(near && (target is not IPlayerCharacter || IsPair(real))) return real;
+            if(near && (target is not IPlayerCharacter || IsPair(real)) && !DrawnLalafell(real)) return real;
         }
         others:
         nint best = 0;
@@ -101,6 +124,7 @@ public sealed partial class Plugin {
         foreach(var remote in remotes.Values) {
             if(remote.Owner == 0 || !HandsAgreed(remote)) continue;
             var real = PairOfCopy(remote.Owner) is var r and not 0 ? r : remote.Owner;
+            if(DrawnLalafell(real)) continue;
             if(leashCarry && MyLeashOn(real)) continue;
             foreach(var obj in Objects) {
                 if(obj.Address != real) continue;

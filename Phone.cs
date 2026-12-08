@@ -111,6 +111,7 @@ public sealed partial class Plugin {
         lastSelfieOffset = null;   // (out again: "Me" from its own spot till the next selfie)
         EndSelfieCamera();
         ReleasePhoneCamera();
+        RemovePhoneLight();
         phoneCameraMode = -1;
         phonePivotKnown = false;
         ShowGameUi(true);
@@ -234,7 +235,7 @@ public sealed partial class Plugin {
             Save();
         }
         if(phoneUp && (Objects.LocalPlayer == null || BetweenAreas || Client.IsGPosing)) PutPhoneAway();
-        if(!phoneUp) { phoneCameraMode = -1; phonePivotKnown = false; return; }
+        if(!phoneUp) { phoneCameraMode = -1; phonePivotKnown = false; RemovePhoneLight(); return; }
         EnsurePhoneCameraHook();
         var self = Objects.LocalPlayer!;
         var dt = Math.Clamp(ImGui.GetIO().DeltaTime, 0.001f, 0.1f);
@@ -245,7 +246,6 @@ public sealed partial class Plugin {
         if(!Read(pose, BoneIndex(body, pose, "j_kao"), out var head, out _)) return;
         var toModel = Quaternion.Inverse(rootTurn);
         var scale = MathF.Max(rootScale.Y, 0.01f);
-        Vector3 ToModel(Vector3 world) => Vector3.Transform(world - rootAt, toModel) / scale;
         var wanted = phoneOffset;
         var me = (GameObjectStruct*)self.Address;
         var still = selfVelocity.Length() < 0.4f;
@@ -254,6 +254,7 @@ public sealed partial class Plugin {
             // way out from your face the phone's held
             wanted = SelfieUi(me, toModel, still, dt);
             SetPhonePivot(0);
+            PlacePhoneLight(myFaceAt - (CameraAt(out var lensAt) ? lensAt : myFaceAt));
             backStarted = false;
         } else if(phoneCam == 1) {
             // the back camera: the camera on the phone looking out, the phone held out in front - you turned the way it looks
@@ -265,6 +266,7 @@ public sealed partial class Plugin {
                 if(gameCamera != null) gameCamera->DirV = 0;
             }
             SetPhonePivot(1);
+            PlacePhoneLight(CameraLookDirection());
             EndSelfieCamera();
             if(CameraLookYaw() is { } lookYaw && still) me->SetRotation(TurnToward(me->Rotation, lookYaw, 6f * dt));
             // (you're held as in "Me" - you don't see yourself, the camera's out in front of your face looking away)
@@ -273,6 +275,7 @@ public sealed partial class Plugin {
             // "look at me": the camera's yours - the phone up in front, a little to the side, as for a selfie
             ReleasePhoneCamera();
             SetPhonePivot(-1);
+            RemovePhoneLight();
             EndSelfieCamera();
             backStarted = false;
             ShowGameUi(true);
@@ -291,7 +294,6 @@ public sealed partial class Plugin {
     private Vector3 myPhoneAt, myFaceAt;
     private float myBodyScale = 1;
     private bool myPhoneKnown;
-    private float selfieDistance = -1;
 
     /// <summary>The camera's place round what it looks at, as it is now (world): the way out to it, and that point.</summary>
     private static unsafe bool CameraOrbit(out Vector3 way, out Vector3 target) {
@@ -539,7 +541,11 @@ public sealed partial class Plugin {
 
     /// <summary>Every frame, with the leashes: the phones up - the arm holding it, the phone in the hand, the head
     /// turned to look at it (selfie: at the camera - it's where the phone is).</summary>
+    // (each phone as put in its hand this frame - whoever's posed after that (carried: Carry.cs) takes it along)
+    private readonly Dictionary<nint, (nint Phone, Vector3 At, Quaternion Turn)> phonePlaced = new();
+
     private unsafe void ApplyPhones(HashSet<nint> posed) {
+        phonePlaced.Clear();
         var wanted = new List<(nint Who, Vector3 Offset, string Look, bool Show)>();
         if(SelfActor() is { } self && phoneUp) wanted.Add((self.Address, phoneOffset, PhoneLook, phoneCam == 2));
         foreach(var remote in remotes.Values)
@@ -588,7 +594,7 @@ public sealed partial class Plugin {
             WantLeashActor(who, PhoneSlot, item.Look);
             var phone = LeashActorOf(who, PhoneSlot);
             if(phone == 0 || hand is not { } h) continue;
-            if(PlacePhone(phone, who, h.At, h.Turn)) posed.Add(phone);
+            if(PlacePhone(phone, who, h.At, h.Turn)) { posed.Add(phone); phonePlaced[who] = (phone, h.At, h.Turn); }
         }
         lock(eyeTargetsLock) (eyeTargets, eyeTargetsNext) = (eyeTargetsNext, eyeTargets);
         // (the arms as we leave them: what Customize+ does to them after is measured next frame, and undone)
@@ -834,8 +840,10 @@ public sealed partial class Plugin {
         // the face's, hair's, hat's own skeletons (hung on the head): turned with it - else only what's on the body's
         // skeleton (the ears) turned, and the head stayed put
         MoveHungSkeletons(actor, pose, starts);
-        // the eyes (on the face's skeleton) on the phone too - what the head didn't turn the rest of the way
-        if(p.Look && p.Eyes) {
+        // the eyes (on the face's skeleton) on the phone too - what the head didn't turn the rest of the way. Only your
+        // own, on your screen (you're the one looking through the phone's camera at them): a pair's head turns to
+        // their phone, and that's enough
+        if(p.Look && p.Eyes && SelfActor() is { } eyesSelf && eyesSelf.Address == actor) {
             // (aimed a little up / to the side, as set)
             var eyeFrom = head + Body(new Vector3(0, p.EyesUp, p.EyesForward));
             var v = lookAt - eyeFrom;

@@ -49,7 +49,7 @@ public sealed partial class Plugin {
         // (the handle a colour of its own: the leather that colour - picked as you see it, the table's is linear)
         var look = SkinLook(SkinPart(id)).Copy();
         if(HandlePart(id) is { } handle) look.Leather = new Vector3(MathF.Pow(handle.X, 2.2f), MathF.Pow(handle.Y, 2.2f), MathF.Pow(handle.Z, 2.2f));
-        var phone = TypePart(id) == PhoneType;
+        var phone = TypePart(id) == PhoneType || TypePart(id) == DpsPropType;
         if(phone) look.LeatherRough = 0.38f;   // (a phone case: a little shiny)
         File.WriteAllBytes(file, BuildSkinMaterial(look, phone));
         return file;

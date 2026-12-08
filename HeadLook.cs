@@ -158,11 +158,10 @@ public sealed partial class Plugin {
     }
 
     private readonly Dictionary<nint, int[]> headTrees = new();
-    private long lookSaidAt;
 
     private static float WrapPi(float a) {
-        while(a > MathF.PI) a -= 2 * MathF.PI;
-        while(a < -MathF.PI) a += 2 * MathF.PI;
-        return a;
+        // (no loops: a huge number (a pair's bad data) can't be brought in by subtracting turns - it would never end)
+        if(!float.IsFinite(a)) return 0;
+        return MathF.IEEERemainder(a, 2 * MathF.PI);
     }
 }

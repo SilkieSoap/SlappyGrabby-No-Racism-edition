@@ -34,11 +34,13 @@ public sealed partial class Plugin {
         if((DateTime.UtcNow - perfSaidAt).TotalSeconds < 4) return;
         var frames = Math.Max(perfFrames, 1);
         var ms = Stopwatch.Frequency / 1000.0;
-        var rows = perf.Select(p => (Name: p.Key, Ms: p.Value.Ticks / ms / frames, Calls: p.Value.Calls / (double)frames))
+        var rows = perf.Select(p => (Name: p.Key, Ms: p.Value.Ticks / ms / frames, Calls: p.Value.Calls / (double)frames, Each: p.Value.Ticks / ms / Math.Max(p.Value.Calls, 1)))
             .Where(r => r.Ms > 0.02).OrderByDescending(r => r.Ms).ToList();
         var total = rows.Where(r => !r.Name.Contains(':')).Sum(r => r.Ms);
         if(rows.Count > 0 && rows[0].Ms > 0.3)
-            Log.Warning($"[perf] per frame ({frames} frames): " + string.Join(", ", rows.Select(r => $"{r.Name} {r.Ms:0.00} ms{(r.Calls > 1.5 ? $" (x{r.Calls:0})" : "")}")));
+            Log.Warning($"[perf] per frame ({frames} frames): " + string.Join(", ", rows.Select(r => $"{r.Name} {r.Ms:0.00} ms{(r.Calls > 1.5 ? $" (x{r.Calls:0})" : "")}{(r.Calls < 0.9 || r.Calls > 1.5 ? $" [{r.Each:0.00} each, {r.Calls * 100:0}%]" : "")}")));
+        if(pickCalls > 0) Log.Warning($"[perf] picks: {pickCalls} ({pickCalls / (double)frames * 100:0}% of frames), {pickBodiesSeen / (double)pickCalls:0.0} bodies and {pickPointsSeen / (double)pickCalls:0} skin points looked at each ({pickPatchesNear / (double)pickCalls:0} of {pickPatchesAll / (double)pickCalls:0} patches near the mouse)");
+        pickCalls = pickBodiesSeen = pickPointsSeen = pickPatchesAll = pickPatchesNear = 0;
         perf.Clear();
         perfFrames = 0;
         perfSaidAt = DateTime.UtcNow;

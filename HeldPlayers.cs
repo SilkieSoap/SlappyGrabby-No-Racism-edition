@@ -66,8 +66,8 @@ public sealed partial class Plugin {
 
     private unsafe bool EnsureHoldHooks() {
         try {
-            setPositionHook ??= Interop.HookFromSignature<SetPositionDelegate>(SetPositionSignature, SetPositionDetour);
-            setRotationHook ??= Interop.HookFromSignature<SetRotationDelegate>(SetRotationSignature, SetRotationDetour);
+            setPositionHook ??= Interop.HookFromAddress<SetPositionDelegate>((nint)GameObjectStruct.Addresses.SetPosition.Value, SetPositionDetour);
+            setRotationHook ??= Interop.HookFromAddress<SetRotationDelegate>((nint)GameObjectStruct.Addresses.SetRotation.Value, SetRotationDetour);
             return true;
         } catch(Exception ex) {
             Log.Error(ex, "Couldn't hook set position / rotation - pairs shown as copies instead.");

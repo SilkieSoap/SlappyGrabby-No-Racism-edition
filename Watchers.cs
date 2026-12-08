@@ -152,15 +152,19 @@ public sealed partial class Plugin {
     /// and their hold hands key, if it's on, goes off).</summary>
     private void LetGoOfEverything(string why) {
         if(handLock) Unlock();
+        DpsStopAll();
+        CarryStopAll();
         foreach(var h in hands) if(h != null) h.Releasing = true;
         handLock = false;
         foreach(var l in led.Values) if(!l.Watch) l.Releasing = true;
         holdHandsMode.On = false;
+        holdHandsCommand = false;
         holdHandsWith = 0;
         // the leash: clipped on someone - unclipped, back in your hands; only carried - put away
         if(leashLines.Count > 0) { leashCarrySkin = leashLines[0].Skin; leashLines.Clear(); leashCarry = true; }
         else if(leashCarry) { HideMyLeashNow(); leashCarry = false; }
         leashReachTo = 0;
+        SlipLeashes();                                  // (off pairs' leashes on your side at once - whatever theirs does)
         letGoCount++;                                   // (sent: pairs' hands on you let go)
         letGoUntil = DateTime.UtcNow.AddSeconds(2);     // (not walking with anyone meanwhile)
         Log.Warning($"[let go] let go of everything ({why})");

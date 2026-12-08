@@ -68,6 +68,9 @@ public sealed partial class Plugin {
         return float.IsFinite(position.X) && float.IsFinite(position.Y) && float.IsFinite(position.Z);
     }
 
+    /// <summary>In a duty or PvP: nobody moves you there - no following, no leash holding your keys, no /follow, no hops.</summary>
+    private static bool NoFollowHere => InDuty || Client.IsPvP;
+
     private static bool InDuty =>
         Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty] ||
         Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty56] ||
@@ -88,10 +91,17 @@ public sealed partial class Plugin {
         DrawLockNote();
         var group = CapturingKey == 0 && ComboDown(config.GroupKey);
         var grabOn = ComboDown(config.Key);
+        var kissKey = CapturingKey == 0 && config.KissKey != 0 && ComboDown(config.KissKey);
         var held = config.Enabled && renderHook != null && renderHook.IsEnabled && CapturingKey == 0 &&
-            Client.IsLoggedIn && (grabOn || group) &&
-            !Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat] &&   // never in combat
+            Client.IsLoggedIn && (grabOn || group || kissKey) && !SelfLalafell &&
+            !Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat] && !Client.IsPvP &&   // never in combat / PvP
             (config.InGpose || !Client.IsGPosing) && (config.InDuty || !InDuty || InCutscene);
+        // (the kiss key held - or, kissing on, the group key: the mouse is the lips'; the grab key still grabs)
+        {
+            var lips = held && (kissKey || (kissMode && group));
+            if(lips || !(grabOn || group)) held = false;
+            UpdateKissInput(lips);
+        }
         grabOverlayUp = held;
         if(!held) {
             if(press != null) {
@@ -154,6 +164,7 @@ public sealed partial class Plugin {
                 lastPickMouse = mouse;
                 lastPickAt = pickNow;
             }
+            if(picked && pickedKind != ZoneKind.Hand && TouchRefused(pickedActor)) picked = false;   // (their Touch off for you: nothing of theirs to grab)
             if(picked) {
                 meshVertex = pickedVertex;
                 // middle mouse held: the hand already on that part slides to this spot (the group key: both, mirrored)
@@ -187,6 +198,7 @@ public sealed partial class Plugin {
                     (pickedSide < 0 || SideOf(t.Zone) == pickedSide));
             } else if(hovered >= 0 && SkinCovers(targets[hovered].Actor, ZoneDef.All[targets[hovered].Zone].Kind)) hovered = -1;
         }
+        if(hovered >= 0 && ZoneDef.All[targets[hovered].Zone].Kind != ZoneKind.Hand && TouchRefused(targets[hovered].Actor)) hovered = -1;
         ImGui.InvisibleButton("##GrabbySlappyLalafellArea", viewport.Size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
         // group: the other cheek / breast of the same character goes with it (belly and thighs stay solo)
         var pair = -1;
@@ -552,6 +564,7 @@ public sealed partial class Plugin {
     /// each its own part, one sound. Their slap sounds: a few a second at most, however many come.</summary>
     private void RemoteSlapHit(RemotePlayer remote, HandHold hold) {
         if(!ObjectAlive(hold.Actor) || !TargetFor(hold.Actor, hold.Zone, out var t)) return;
+        if(Objects.LocalPlayer is { } slapped && slapped.Address == hold.Actor) Count(ref config.StatSlapsTaken);
         var spring = SpringFor(BodyFor(hold.Actor), hold.Zone);
         var into = t.SlapWay != Vector3.Zero ? t.SlapWay
             : ToModel(SafeNormal(t.Centre - (ActorAt(hold.Slapper) + Vector3.UnitY * 1.2f), -Vector3.Transform(t.Outward, t.RootRotation)), t);
@@ -570,7 +583,19 @@ public sealed partial class Plugin {
     /// <summary>A group slap: both, full strength.</summary>
     private const float HandSlapBoost = 1.4f;   // (a slap by hand: this much harder)
 
+    private bool statsDirty;
+    private DateTime statsSavedAt = DateTime.UtcNow;
+    private void Count(ref int stat) { stat++; statsDirty = true; }
+    /// <summary>Every frame: the counts saved now and then (not on every slap).</summary>
+    private void SaveStats(bool now = false) {
+        if(!statsDirty || (!now && (DateTime.UtcNow - statsSavedAt).TotalSeconds < 60)) return;
+        statsDirty = false;
+        statsSavedAt = DateTime.UtcNow;
+        Save();
+    }
+
     private void SlapBoth(Target t, Target both, double now, float boost = 1f) {
+        Count(ref config.StatSlapsGiven);
         foreach(var one in new[] { t, both }) {
             GrabRules.Slap(SpringFor(BodyFor(one.Actor), one.Zone), SlapInto(one), one.Outward, one.SpinAxis, one.Size, Strength * boost, random);
             if(config.ShowCircles) slapRings.Add((one.Screen, one.Pixels, now));
@@ -580,6 +605,7 @@ public sealed partial class Plugin {
 
     /// <summary>A slap: into the body from the camera's side (the cheek next to it feels it too, a bit).</summary>
     private void SlapOne(Target t, double now, float boost = 1f) {
+        Count(ref config.StatSlapsGiven);
         var spring = SpringFor(BodyFor(t.Actor), t.Zone);
         var into = SlapInto(t);
         if(spring.Zone.Chains != null) { spring.BendDir = t.Outward; spring.BendUp = t.BodyUp; }   // its limits for the swing

@@ -28,6 +28,10 @@ public sealed partial class Plugin {
     private readonly Dictionary<nint, int> eyesAimed = new();
 
     private unsafe void StartLookAtHook() {
+        // (off: for some characters the game's own look-at, told where their eyes should look, wrote into the game's
+        // code and crashed it - theirs and everyone's who saw them take a phone out. Which ones can't be told from
+        // here, so nobody's eyes are aimed through it: they're turned by hand instead, as when it isn't found)
+        if(!config.PhoneEyesByGame) { lookAtHook = null; return; }
         try {
             lookAtUpdate = (delegate* unmanaged<CharacterLookAtController*, byte*, uint, nint, void>)Scanner.ScanText(LookAtUpdateSignature);
             lookAtHook = Interop.HookFromAddress<LookAtLoopDelegate>(Scanner.ScanText(LookAtLoopSignature), LookAtDetour);
@@ -41,10 +45,20 @@ public sealed partial class Plugin {
     private static unsafe bool LookAtSafe(nint owner) {
         var obj = (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)owner;
         if(obj->ObjectKind != FFXIVClientStructs.FFXIV.Client.Game.Object.ObjectKind.Pc || obj->ObjectIndex >= 200) return false;
+        // (hidden or still being put together - just arrived, being redrawn: its look-at isn't its own yet. Told to
+        // look then, the game wrote into its own code and crashed)
+        if(*(int*)&obj->RenderFlags != 0) return false;
         var draw = obj->DrawObject;
         if(draw == null || draw->Object.GetObjectType() != FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType.CharacterBase) return false;
-        return ((FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase*)draw)->GetModelType() == FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase.ModelType.Human;
+        if(((FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase*)draw)->GetModelType() != FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase.ModelType.Human) return false;
+        // (and its skeleton there, posed)
+        var pose = Pose(owner, out var skeleton);
+        return pose != null && skeleton != null;
     }
+
+    // (who was just found drawn and whole: aimed only once they've been so a little while - not the frame they appear)
+    private readonly Dictionary<nint, int> lookAtReadyFor = new();
+    private const int LookAtReadyFrames = 30;
 
     private void StopLookAtHook() {
         lookAtHook?.Disable();
@@ -60,9 +74,16 @@ public sealed partial class Plugin {
             lock(eyeTargetsLock) found = owner != 0 && eyeTargets.TryGetValue(owner, out at);
             // (only a real player, drawn as a human: a copy / stand-in made by a plugin (index 200 up), or one not drawn
             // yet, hasn't its look-at set up as the game's own players have - asking it to look crashed the game)
-            if(owner != 0 && (found || eyesAimed.ContainsKey(owner)) && !LookAtSafe(owner)) {
-                eyesAimed.Remove(owner);
-                return lookAtHook!.Original(container);
+            if(owner != 0 && (found || eyesAimed.ContainsKey(owner))) {
+                var safe = LookAtSafe(owner);
+                lookAtReadyFor.TryGetValue(owner, out var ready);
+                ready = safe ? Math.Min(ready + 1, LookAtReadyFrames) : 0;
+                if(lookAtReadyFor.Count > 256) lookAtReadyFor.Clear();
+                lookAtReadyFor[owner] = ready;
+                if(!safe || ready < LookAtReadyFrames) {
+                    eyesAimed.Remove(owner);
+                    return lookAtHook!.Original(container);
+                }
             }
             if(found && float.IsFinite(at.X)) {
                 // (a look-at target: its mode at 0x08 - 3, a place - and the place at 0x10; room round it, zeroed)

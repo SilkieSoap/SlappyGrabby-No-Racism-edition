@@ -353,6 +353,7 @@ public sealed partial class Plugin {
         var height = 34 * scale;
         var at = new Vector2(phoneBarAt.X, phoneBarAt.Y - height - 6 * scale);
         DrawExpressionBar(at, width);
+        DrawTorchButton(at, width, Faces().Count > 0 ? MathF.Min(width, 320 * scale) : 0);
         ImGui.SetNextWindowPos(at, ImGuiCond.Always);
         ImGui.SetNextWindowSize(new Vector2(width, height), ImGuiCond.Always);
         ImGui.SetNextWindowBgAlpha(0.35f);

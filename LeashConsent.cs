@@ -35,10 +35,38 @@ public sealed partial class Plugin {
     private string leashAsking = string.Empty;                              // the pair being asked about now
     private readonly HashSet<nint> leashWaitSaid = new();                   // (your leash on a pair: "waiting for them" said)
 
-    private bool LeashWhitelisted(string uid) => config.SyncPairs.Any(p => p.Uid == uid && p.LeashOk) || AutoPrefForUid(uid)?.LeashOk == true;
+    /// <summary>This pair's grabs and slaps on you are taken (their Touch tick - on unless you took it off).</summary>
+    private bool PairTouchAllowed(string uid) {
+        foreach(var p in config.SyncPairs) if(p.Uid == uid) return p.TouchOk;
+        return AutoPrefForUid(uid)?.TouchOk ?? config.DefTouchOk;
+    }
+
+    private bool LeashWhitelisted(string uid) => ConsentFor(uid, static p => p.LeashOk, static a => a.LeashOk, config.DefLeashOk);
 
     /// <summary>You accept being on this pair's leash (always, or this once).</summary>
-    private bool IAcceptLeash(string uid) => LeashWhitelisted(uid) || leashOnce.Contains(uid);
+    private bool IAcceptLeash(string uid) => !LeashSlipped(uid) && (LeashWhitelisted(uid) || leashOnce.Contains(uid));
+
+    // (slipped off: you let go - their leash isn't taken again for a while, whitelisted or not, whatever their side does)
+    private readonly Dictionary<string, DateTime> leashSlipped = new();
+    private bool LeashSlipped(string uid) => leashSlipped.TryGetValue(uid, out var until) && until > DateTime.UtcNow;
+
+    /// <summary>Off every pair's leash, on your side at once - not waiting for theirs to unclip. True: you were on one.</summary>
+    private bool SlipLeashes() {
+        var any = false;
+        var self = Objects.LocalPlayer?.Address ?? 0;
+        foreach(var remote in remotes.Values) {
+            var onMe = false;
+            foreach(var line in remote.LeashLines) if(self != 0 && line.Actor == self) onMe = true;
+            if(!onMe && !leashOnce.Contains(remote.Uid)) continue;
+            any |= onMe;
+            leashOnce.Remove(remote.Uid);
+            leashSlipped[remote.Uid] = DateTime.UtcNow.AddSeconds(30);
+            leashDenied[remote.Uid] = DateTime.UtcNow.AddSeconds(30);   // (they're told "no" - and it isn't asked again meanwhile)
+            if(onMe) remote.LeashLines = remote.LeashLines.Where(l => l.Actor != self).ToList();
+        }
+        if(any) { leashedByPair = false; onPairLeash = false; }
+        return any;
+    }
 
     /// <summary>Your leash on this one is agreed: a pair who said yes - or not a pair (an NPC, your minion; the dev test).</summary>
     private bool LeashAcceptedBy(nint actor) {
@@ -60,6 +88,7 @@ public sealed partial class Plugin {
     /// <summary>Walking together with this pair is agreed - hand in hand, or on a leash (theirs on you, or yours on them).</summary>
     private bool WalkAgreed(RemotePlayer remote) {
         if(HandsAgreed(remote)) return true;
+        if(ICarry(remote) || CarriesMe(remote)) return true;   // (carrying: said yes to - Carry.cs)
         if(remote.Owner == 0 || Objects.LocalPlayer is not { } self) return false;
         foreach(var line in remote.LeashLines) if(line.Actor == self.Address) return true;   // (only there once you accepted)
         if(remote.LeashAcceptsMe) foreach(var line in leashLines) if(RemoteFor(line.Actor) == remote) return true;
@@ -110,7 +139,7 @@ public sealed partial class Plugin {
     private void UpdateLeashConsent() {
         leashWaitSaid.RemoveWhere(actor => LeashLineOf(actor) == null);
         if(Objects.LocalPlayer is not { } self) { leashAsking = string.Empty; return; }
-        var mine = IdentOf(self.Address);
+        var mine = MyIdent();
         var now = DateTime.UtcNow;
         string? asking = null;
         foreach(var remote in remotes.Values) {
@@ -140,7 +169,7 @@ public sealed partial class Plugin {
         if(!ImGui.Begin("##leashprompt", flags)) { ImGui.End(); return; }
         ImGui.TextColored(new Vector4(1f, 0.6f, 0.85f, 1f), name);
         ImGui.SameLine(0, 4);
-        ImGui.TextUnformatted($"wants to put you on their {what}, would you like to whitelist them for leashes?");
+        ImGui.TextUnformatted($"wants to put you on their {what} - on it they walk your character (/slappylala unleash slips it off).");
         ImGui.Spacing();
         var width = 120 * ImGuiHelpers.GlobalScale;
         var row = width * 3 + ImGui.GetStyle().ItemSpacing.X * 2;

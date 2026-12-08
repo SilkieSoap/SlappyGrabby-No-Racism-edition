@@ -14,8 +14,6 @@ namespace GrabbySlappy;
 public sealed partial class Plugin {
     private unsafe delegate void SetPositionDelegate(GameObjectStruct* obj, float x, float y, float z);
     private unsafe delegate void SetRotationDelegate(GameObjectStruct* obj, float value);
-    private const string SetPositionSignature = "E8 ?? ?? ?? ?? 83 4B 70 01";
-    private const string SetRotationSignature = "E8 ?? ?? ?? ?? 4C 3B FF 75";
     private Hook<SetPositionDelegate>? setPositionHook;
     private Hook<SetRotationDelegate>? setRotationHook;
     private nint frozen;
@@ -36,8 +34,8 @@ public sealed partial class Plugin {
             return;
         }
         try {
-            setPositionHook ??= Interop.HookFromSignature<SetPositionDelegate>(SetPositionSignature, SetPositionDetour);
-            setRotationHook ??= Interop.HookFromSignature<SetRotationDelegate>(SetRotationSignature, SetRotationDetour);
+            setPositionHook ??= Interop.HookFromAddress<SetPositionDelegate>((nint)GameObjectStruct.Addresses.SetPosition.Value, SetPositionDetour);
+            setRotationHook ??= Interop.HookFromAddress<SetRotationDelegate>((nint)GameObjectStruct.Addresses.SetRotation.Value, SetRotationDetour);
         } catch(Exception ex) {
             Log.Error(ex, "Freeze test: couldn't hook set position / rotation.");
             Chat.Print("[Slappy & Grabby] freeze test: couldn't find the game's set position / rotation");
